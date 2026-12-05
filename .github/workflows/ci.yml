@@ -65,3 +65,20 @@ jobs:
 
       - name: Check statement cones with a kernel
         run: just kernel
+
+  msrv:
+    name: Rust 1.95
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build --all-targets --all-features --locked

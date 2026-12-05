@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.1 (2026-12-05)
+
+- Build on Rust 1.95 and later.
+
 ## 0.9.0 (2026-11-26)
 
 - `unused` and `axioms` read terms on demand.

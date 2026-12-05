@@ -1,6 +1,6 @@
 [package]
 name = "olean-export"
-version = "0.9.0"
+version = "0.9.1"
 authors = ["Stephen Diehl <stephen.m.diehl@gmail.com>"]
 categories = ["mathematics", "parser-implementations", "command-line-utilities"]
 documentation = "https://docs.rs/olean-export"
@@ -20,7 +20,7 @@ keywords = ["lean", "lean4", "olean", "theorem-prover", "kernel"]
 license = "MIT"
 readme = "README.md"
 repository = "https://github.com/sdiehl/olean-export"
-rust-version = "1.100"
+rust-version = "1.95"
 description = "Optimized library for reading Lean .olean files directly emitting lean4export-compatible NDJSON for external kernel checkers."
 
 [dependencies]
