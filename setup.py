@@ -10,6 +10,7 @@ setup(
     version=version,
     packages=["olean"],
     package_dir={"": "python"},
+    package_data={"olean": ["py.typed"]},
     rust_extensions=[
         RustExtension(
             "olean.olean",

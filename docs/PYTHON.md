@@ -28,7 +28,7 @@ Add `--tag`, `--branch` or `--rev` to pin it. Without uv, the same thing is a di
 dependencies = ["olean @ git+https://github.com/sdiehl/olean-export"]
 ```
 
-Installing from git compiles the reader, so it needs a Rust toolchain ([rustup](https://rustup.rs)). Tagged releases build wheels for Linux, macOS and Windows that need neither Rust nor Lean.
+Installing from git compiles the reader, so it needs a Rust toolchain ([rustup](https://rustup.rs)). Tagged releases build wheels for Linux and macOS that need neither Rust nor Lean.
 
 The extras `olean[arrow]`, `olean[polars]` and `olean[pandas]` pull in a data frame library.
 
@@ -289,4 +289,4 @@ Failures raise `olean.OleanError`.
 just py
 ```
 
-builds the shared library and runs `python/tests`. The package looks for the library in `OLEAN_LIB`, then next to itself, then in `target/release`. The C API underneath is declared in [`include/olean.h`](https://github.com/sdiehl/olean-export/blob/main/include/olean.h).
+builds the shared library and runs `python/tests`. The package is `python/olean`: `_native.py` loads the library and declares its functions, `table.py`, `library.py` and `term.py` hold the classes, and `paths.py` finds oleans on disk. The package looks for the library in `OLEAN_LIB`, then next to itself, then in `target/release`. The C API underneath is declared in [`include/olean.h`](https://github.com/sdiehl/olean-export/blob/main/include/olean.h).

@@ -13,6 +13,7 @@
 - Add the `olean` Python package, see `docs/PYTHON.md`.
 - Add `olean-ffi`, the C API behind it, and `include/olean.h`.
 - Add `just hello` and `just py`.
+- Fix the `mmap` feature on Windows.
 
 ## 0.10.0 (2026-12-20)
 

@@ -202,20 +202,22 @@ impl Image {
 
     #[cfg(feature = "mmap")]
     fn map(&mut self, path: &Path, eager: bool) -> Result<()> {
-        use memmap2::{Advice, MmapOptions};
+        use memmap2::MmapOptions;
         let file = std::fs::File::open(path)?;
+        let mut options = MmapOptions::new();
+        if eager {
+            options.populate();
+        }
         // SAFETY: the map is read-only and lives as long as `self`. Rewriting an .olean while
         // it is being read is undefined behaviour, the same assumption Lean makes when it maps them.
         #[allow(unsafe_code)]
-        let bytes = if eager {
-            let b = unsafe { MmapOptions::new().populate().map(&file)? };
-            b.advise(Advice::WillNeed)?;
-            b
+        let bytes = unsafe { options.map(&file)? };
+        #[cfg(unix)]
+        bytes.advise(if eager {
+            memmap2::Advice::WillNeed
         } else {
-            let b = unsafe { MmapOptions::new().map(&file)? };
-            b.advise(Advice::Random)?;
-            b
-        };
+            memmap2::Advice::Random
+        })?;
         self.push(Bytes::Map(bytes))
     }
 
