@@ -1,6 +1,10 @@
 use crate::error::{at, corrupt, Error, Result};
-use memmap2::{Mmap, MmapOptions};
-use std::{fs::File, ops::RangeInclusive, path::Path, str};
+use std::{
+    ops::{Deref, RangeInclusive},
+    path::Path,
+    str,
+    sync::atomic::{AtomicBool, Ordering::Relaxed},
+};
 
 // `ConstantInfo` constructor tags.
 pub(crate) const AXIOM: u8 = 0;
@@ -19,6 +23,9 @@ pub(crate) enum Safety {
     Partial,
 }
 
+/// A scalar array's element size, under the linearity mark Lean 4.38 keeps in the top bit.
+const ELEM: u8 = 0x7f;
+const CLOSURE: u8 = 245;
 const ARRAY: u8 = 246;
 const SCALAR_ARRAY: u8 = 248;
 const STRING: u8 = 249;
@@ -33,13 +40,75 @@ pub struct Header {
     pub version: String,
     pub githash: String,
     pub gmp: bool,
+    /// The olean container version, one of [`FORMATS`].
+    pub format: u8,
+}
+
+impl Header {
+    /// Whether the file follows Lean 4.38, which records five kernel flags on each inductive
+    /// in place of `isReflexive`, unfolds string literals to byte arrays, and exports
+    /// internal constants. lean4export calls the result format 3.2.0.
+    #[must_use]
+    pub fn format_3_2(&self) -> bool {
+        self.minor().is_none_or(|m| m >= 38)
+    }
+
+    /// The `N` of a `4.N.x` version string, `None` for anything else.
+    #[must_use]
+    pub fn minor(&self) -> Option<u32> {
+        minor(&self.version)
+    }
+
+    /// Whether the release that wrote the file is one of [`SUPPORTED`].
+    #[must_use]
+    pub fn is_supported(&self) -> bool {
+        self.minor().is_some_and(|m| SUPPORTED.contains(&m))
+    }
+}
+
+fn minor(version: &str) -> Option<u32> {
+    version.strip_prefix("4.")?.split('.').next()?.parse().ok()
+}
+
+static ALLOW_UNKNOWN: AtomicBool = AtomicBool::new(false);
+
+/// Read oleans from Lean releases outside [`SUPPORTED`] and container versions outside
+/// [`FORMATS`], for the whole process. A layout that moved can decode to the wrong terms,
+/// so check the result with a kernel.
+pub fn allow_unknown_lean(yes: bool) {
+    ALLOW_UNKNOWN.store(yes, Relaxed);
+}
+
+/// Whether [`allow_unknown_lean`] is on.
+#[must_use]
+pub fn allows_unknown_lean() -> bool {
+    ALLOW_UNKNOWN.load(Relaxed)
+}
+
+#[derive(Debug)]
+pub(crate) enum Bytes {
+    #[cfg(feature = "mmap")]
+    Map(memmap2::Mmap),
+    Owned(Vec<u8>),
+}
+
+impl Deref for Bytes {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        match self {
+            #[cfg(feature = "mmap")]
+            Self::Map(m) => m,
+            Self::Owned(v) => v,
+        }
+    }
 }
 
 #[derive(Debug)]
 pub(crate) struct Part {
     pub(crate) base: u64,
     slot: usize,
-    pub(crate) bytes: Mmap,
+    pub(crate) bytes: Bytes,
 }
 
 /// One module's compacted regions. Objects are addressed by the absolute pointers the
@@ -54,7 +123,11 @@ pub(crate) struct Image {
 }
 
 /// The Lean releases whose object layouts this reader has been checked against.
-pub const SUPPORTED: RangeInclusive<u32> = 26..=36;
+pub const SUPPORTED: RangeInclusive<u32> = 26..=38;
+
+/// The olean container versions this reader knows: 2 through Lean 4.36, 4 in 4.37, and 5 from
+/// 4.38 on, where big numbers are byte arrays.
+pub const FORMATS: [u8; 3] = [2, 4, 5];
 
 fn cstr(b: &[u8]) -> String {
     String::from_utf8_lossy(b.split(|&c| c == 0).next().unwrap_or_default()).into_owned()
@@ -71,14 +144,30 @@ impl Image {
         Self::open_as(path, false)
     }
 
-    fn open_as(path: &Path, eager: bool) -> Result<Self> {
-        let mut img = Self {
+    fn empty() -> Self {
+        Self {
             parts: Vec::new(),
             header: Header::default(),
             root: 0,
             public: 0,
-        };
+        }
+    }
+
+    fn open_as(path: &Path, eager: bool) -> Result<Self> {
+        let mut img = Self::empty();
         img.push_part(path, eager)?;
+        Ok(img)
+    }
+
+    /// An image of files already in memory: the `.olean`, then a module's other two parts.
+    pub(crate) fn from_bytes(parts: impl IntoIterator<Item = Vec<u8>>) -> Result<Self> {
+        let mut img = Self::empty();
+        for p in parts {
+            img.push(Bytes::Owned(p))?;
+        }
+        if img.parts.is_empty() {
+            return Err(Error::NotOlean);
+        }
         Ok(img)
     }
 
@@ -106,31 +195,40 @@ impl Image {
         self.map(path, eager).map_err(at(path))
     }
 
+    #[cfg(not(feature = "mmap"))]
+    fn map(&mut self, path: &Path, _eager: bool) -> Result<()> {
+        self.push(Bytes::Owned(std::fs::read(path)?))
+    }
+
+    #[cfg(feature = "mmap")]
     fn map(&mut self, path: &Path, eager: bool) -> Result<()> {
-        let file = File::open(path)?;
+        use memmap2::{Advice, MmapOptions};
+        let file = std::fs::File::open(path)?;
         // SAFETY: the map is read-only and lives as long as `self`. Rewriting an .olean while
         // it is being read is undefined behaviour, the same assumption Lean makes when it maps them.
         #[allow(unsafe_code)]
         let bytes = if eager {
             let b = unsafe { MmapOptions::new().populate().map(&file)? };
-            b.advise(memmap2::Advice::WillNeed)?;
+            b.advise(Advice::WillNeed)?;
             b
         } else {
             let b = unsafe { MmapOptions::new().map(&file)? };
-            b.advise(memmap2::Advice::Random)?;
+            b.advise(Advice::Random)?;
             b
         };
+        self.push(Bytes::Map(bytes))
+    }
+
+    fn push(&mut self, bytes: Bytes) -> Result<()> {
         if bytes.len() < 96 || &bytes[..5] != b"olean" {
             return Err(Error::NotOlean);
         }
-        if bytes[5] != 2 {
-            return Err(Error::Format(bytes[5]));
+        let format = bytes[5];
+        if !FORMATS.contains(&format) && !allows_unknown_lean() {
+            return Err(Error::Format(format));
         }
         let version = cstr(&bytes[7..40]);
-        let minor = version
-            .strip_prefix("4.")
-            .and_then(|v| v.split('.').next()?.parse().ok());
-        if !minor.is_some_and(|m| SUPPORTED.contains(&m)) {
+        if !minor(&version).is_some_and(|m| SUPPORTED.contains(&m)) && !allows_unknown_lean() {
             return Err(Error::UnsupportedLean(version));
         }
         let githash = cstr(&bytes[40..80]);
@@ -144,9 +242,15 @@ impl Image {
             version,
             githash,
             gmp: bytes[6] & 1 == 1,
+            format,
         };
         let base = le64(&bytes[80..88]);
-        self.root = le64(&bytes[88..96]);
+        // from format 3 on the data follows its length, and the root is its first word
+        let root_at = if format == 2 { 88 } else { 96 };
+        if bytes.len() < root_at + 8 {
+            return Err(Error::NotOlean);
+        }
+        self.root = le64(&bytes[root_at..root_at + 8]);
         if self.parts.is_empty() {
             self.public = self.root;
         }
@@ -202,6 +306,17 @@ impl Image {
         self.u8(o + 8 + 8 * num_objs + k)
     }
 
+    /// A constructor's whole scalar area.
+    pub(crate) fn scalars(&self, o: u64) -> Result<&[u8]> {
+        let b = self.bytes(o + 4, 2)?;
+        let size = u64::from(u16::from_le_bytes([b[0], b[1]]));
+        let from = 8 + 8 * u64::from(self.u8(o + 6)?);
+        let len = size
+            .checked_sub(from)
+            .ok_or_else(|| corrupt(format!("constructor at {o:#x} is smaller than its fields")))?;
+        self.bytes(o + from, usize::try_from(len).map_err(corrupt)?)
+    }
+
     /// How the `ConstantInfo` at `info` was declared, from the flags its kind keeps in the
     /// scalar area of its value.
     pub(crate) fn safety(&self, info: u64) -> Result<Safety> {
@@ -242,8 +357,14 @@ impl Image {
                 each(o + 24, self.u64(o + 8)?)?;
                 24 + 8 * self.u64(o + 16)?
             }
-            SCALAR_ARRAY => 24 + u64::from(self.u8(o + 6)?) * self.u64(o + 16)?,
+            SCALAR_ARRAY => 24 + u64::from(self.u8(o + 6)? & ELEM) * self.u64(o + 16)?,
             STRING => 32 + self.u64(o + 16)?,
+            CLOSURE => {
+                let b = self.bytes(o + 18, 2)?;
+                let fixed = u64::from(u16::from_le_bytes([b[0], b[1]]));
+                each(o + 24, fixed)?;
+                24 + 8 * fixed
+            }
             THUNK | TASK => {
                 each(o + 8, 1)?;
                 24
@@ -276,6 +397,16 @@ impl Image {
         str::from_utf8(bytes).map_err(corrupt)
     }
 
+    /// The bytes of a scalar array with one byte elements.
+    pub(crate) fn sarray(&self, o: u64, what: &str) -> Result<&[u8]> {
+        self.expect(o, SCALAR_ARRAY, what)?;
+        if self.u8(o + 6)? & ELEM != 1 {
+            return Err(corrupt(format!("expected {what} at {o:#x}")));
+        }
+        let size = usize::try_from(self.u64(o + 8)?).map_err(corrupt)?;
+        self.bytes(o + 24, size)
+    }
+
     /// Whether `o` is a `Name.str`, as far as its shape tells.
     pub(crate) fn is_name_str(&self, o: u64) -> Result<bool> {
         Ok(!is_scalar(o)
@@ -295,6 +426,10 @@ impl Image {
     pub(crate) fn list(&self, mut o: u64) -> Result<Vec<u64>> {
         let mut out = Vec::new();
         while !is_scalar(o) {
+            // a list longer than the file loops
+            if out.len() > self.slots() {
+                return Err(corrupt(format!("cyclic list at {o:#x}")));
+            }
             out.push(self.field(o, 0)?);
             o = self.field(o, 1)?;
         }
@@ -304,6 +439,10 @@ impl Image {
     pub(crate) fn nat_decimal(&self, o: u64) -> Result<String> {
         if is_scalar(o) {
             return Ok((o >> 1).to_string());
+        }
+        if self.header.format >= 5 {
+            let b = self.sarray(o, "a Nat")?;
+            return Ok(dashu_int::UBig::from_le_bytes(&b[..b.len() & !7]).to_string());
         }
         self.expect(o, MPZ, "a Nat")?;
         // GMP's `__mpz_struct` has an `i32` size and 64-bit limbs; without GMP, Lean's own

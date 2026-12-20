@@ -14,8 +14,10 @@ It is designed for massive developments (multimillion-line proof libraries), whe
 - `inspect` and `compare` for oleans and exports
 - `unused`, `axioms` and `digest` for auditing a theorem's cone
 - `deps`, a lazily read reference graph for huge proofs
+- `extensions`, a module's docstrings, source ranges and attributes
+- Safe access to the raw objects of an olean
 
-The object layout is tied to the Lean release. This version reads olean format v2 as written by Lean 4.26 through 4.36, and refuses files from any other release.
+The object layout is tied to the Lean release. It reads the oleans of modern Lean versions and refuses a release it does not know, unless run with `--allow-unknown-lean`.
 
 ```bash
 cargo install olean-export
@@ -51,6 +53,21 @@ import 1.23ms arena 0 MiB, 39 decls 490 exprs 138 names 16 levels
 experimental checks 967.17µs: 39 attempted, 0 failures, 0 fallbacks
 bridged quot 0 ind 7 ctor 8 rec 7
 ```
+
+## Library
+
+[`Env`](https://docs.rs/olean-export/latest/olean_export/struct.Env.html) loads modules with their imports, and [`Module`](https://docs.rs/olean-export/latest/olean_export/struct.Module.html) opens one olean on its own:
+
+```rust
+use olean_export::Module;
+
+let m = Module::open("Hello.olean".as_ref())?;
+for (name, doc) in m.docstrings()? {
+    println!("{name}: {doc}");
+}
+```
+
+`olean-export extensions Hello.olean` prints the same data as JSON. See [docs.rs](https://docs.rs/olean-export) for the rest.
 
 ## BLean
 

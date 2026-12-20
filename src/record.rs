@@ -63,6 +63,8 @@ pub enum Record<'a> {
     Decl(Decl),
     /// Always last.
     End(Counts),
+    /// A byte array literal, from format 3.2.0 on. Declared last to keep the blean tags.
+    Bytes(#[serde(borrow)] Cow<'a, [u8]>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -120,7 +122,12 @@ impl Record<'_> {
             e(&mut h.ty);
         };
         match self {
-            Self::Meta(_) | Self::BVar(_) | Self::Nat(_) | Self::Str(_) | Self::End(_) => {}
+            Self::Meta(_)
+            | Self::BVar(_)
+            | Self::Nat(_)
+            | Self::Str(_)
+            | Self::Bytes(_)
+            | Self::End(_) => {}
             Self::NameStr { pre, .. } | Self::NameNum { pre, .. } => n(pre),
             Self::Succ(a) | Self::Sort(a) => l(a),
             Self::Max(a, b) | Self::IMax(a, b) => {
@@ -312,6 +319,7 @@ pub struct IndType {
     pub ctors: Vec<u32>,
     pub num_nested: u64,
     pub is_rec: bool,
+    /// Not written from format 3.2.0 on.
     pub is_reflexive: bool,
     /// Written from format 3.2.0 on, `None` before.
     #[serde(skip)]

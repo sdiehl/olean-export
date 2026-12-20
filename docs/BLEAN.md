@@ -1,6 +1,6 @@
 # blean
 
-A binary form of the lean4export 3.1.0 stream: the same records in the same order, without text to parse.
+A binary form of the lean4export stream: the same records in the same order, without text to parse.
 
 ```
 "BLEAN\0\0\x01"  record*  End
@@ -30,6 +30,7 @@ Every record is a [postcard](https://postcard.jamesmunns.com/wire-format) encodi
 | 17 | `MData(e)`                              | 16-48                  |
 | 18 | `Decl(Decl)`                            | varies                 |
 | 19 | `End { names, levels, exprs }`          | 104                    |
+| 20 | `Bytes(bytes)`, a byte array literal    | 16-48 + 8n             |
 
 Ids are implicit and dense, in record order: names and levels from 1 (0 is anonymous and zero), expressions from 0. Records only refer to earlier ids.
 
@@ -57,6 +58,7 @@ Ids are implicit and dense, in record order: names and levels from 1 (0 is anony
 | 15  | nat   | digits            | 8 + 8n            |
 | 16  | str   | bytes             | 8 + 8n            |
 | 17  | proj  | struct, name, idx | 200               |
+| 18  | bytes | bytes             | 8 + 8n            |
 
 `MData` takes the info of the term it wraps.
 

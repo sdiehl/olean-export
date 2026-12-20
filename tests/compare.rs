@@ -1,4 +1,4 @@
-use olean_export::{blean::Blean, compare, ndjson::Ndjson, Env, Exporter, Sink};
+use olean_export::{blean::Blean, compare, key::Keys, ndjson::Ndjson, Env, Exporter, Sink};
 use std::{fs, path::PathBuf, slice};
 
 fn cases() -> PathBuf {
@@ -94,4 +94,27 @@ fn drift_tells_statements_from_names() {
         [("N.add_zero".to_owned(), "N.add_zero'".to_owned())]
     );
     assert!(d.statements.is_empty() && d.removed.is_empty() && d.added.is_empty());
+}
+
+/// One olean per container version past the main fixtures, against the official exporter of
+/// its release (`just era`). Keys cover the inductive flags, which `compare` sets aside.
+#[test]
+fn reads_newer_layouts() {
+    for (lean, format) in [("4.37.0", 4), ("4.38.0-rc1", 5)] {
+        let dir = cases().join("eras").join(lean);
+        let want = fs::read(dir.join("Era.ndjson")).unwrap();
+        let env = Env::load(slice::from_ref(&dir), &["Era"]).unwrap();
+        assert_eq!((env.header.format, &*env.header.version), (format, lean));
+        let got = export(&env, Ndjson::new(Vec::new()), &[]);
+        let d = compare(&want, &got).unwrap();
+        assert!(d.is_empty() && d.decls.0 > 0, "{lean}: {d:?}");
+        let keys = |bytes: &[u8]| {
+            let mut k = Keys::new();
+            olean_export::ndjson::read(bytes, &mut k).unwrap();
+            let mut keys: Vec<_> = k.into_keys().into_iter().map(|d| (d.name, d.key)).collect();
+            keys.sort();
+            keys
+        };
+        assert_eq!(keys(&want), keys(&got), "{lean}");
+    }
 }

@@ -291,9 +291,12 @@ impl Env {
         &self.order[start..self.ends[m]]
     }
 
-    /// The constants `lean4export` exports when given no explicit names.
+    /// The constants `lean4export` exports when given no explicit names: all of them from
+    /// Lean 4.38 on, and before that those with no internal name.
     pub fn roots(&self) -> impl Iterator<Item = NameId> + '_ {
-        self.order.iter().copied().filter(|&c| !self.is_internal(c))
+        let all = self.header.format_3_2();
+        let keep = move |c: &NameId| all || !self.is_internal(*c);
+        self.order.iter().copied().filter(keep)
     }
 
     /// Look up a name such as `Nat.add` or `Foo.«bar.baz»`, as [`Env::display`] writes it,

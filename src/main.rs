@@ -33,6 +33,7 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
     subcommand_negates_reqs = true,
     after_help = "Run under `lake env` so LEAN_PATH covers your build and the toolchain:\n  lake env olean-export Mathlib -o mathlib.ndjson"
 )]
+#[allow(clippy::struct_excessive_bools)]
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
@@ -54,6 +55,9 @@ struct Cli {
     /// Output format
     #[arg(short, long, value_enum, default_value_t = Format::Ndjson)]
     format: Format,
+    /// Read oleans from Lean releases this build was not checked against. Verify the result
+    #[arg(long, global = true, env = "OLEAN_EXPORT_ALLOW_UNKNOWN_LEAN")]
+    allow_unknown_lean: bool,
     /// No progress bars or summary
     #[arg(short, long)]
     quiet: bool,
@@ -71,7 +75,7 @@ struct Cli {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum Format {
-    /// lean4export 3.1.0 NDJSON
+    /// lean4export NDJSON
     Ndjson,
     /// The same records in binary, see docs/BLEAN.md
     Blean,
@@ -147,6 +151,13 @@ enum Command {
     },
     /// Summarize an accepted store: each checker, its tag and key count
     Accepted { file: PathBuf },
+    /// Print what one olean records beside its terms, as JSON: docstrings, source ranges,
+    /// attributes, structures, classes and instances
+    Extensions {
+        /// A module name such as `Init.Prelude`, or a path to an .olean
+        #[arg(value_name = "MODULE|FILE")]
+        target: String,
+    },
     /// Compare two exports, NDJSON or blean, up to id numbering and record order
     Compare {
         a: PathBuf,
@@ -249,8 +260,10 @@ impl<W: Write> Write for Counting<W> {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    olean_export::allow_unknown_lean(cli.allow_unknown_lean);
     let result = match &cli.command {
         Some(Command::Inspect { target, consts }) => inspect(&cli, target, *consts),
+        Some(Command::Extensions { target }) => extensions(&cli, target),
         Some(Command::Convert { input, output }) => convert(input, output.as_ref()),
         Some(Command::Compare {
             a,
@@ -392,13 +405,25 @@ fn search(cli: &Cli) -> Result<Vec<PathBuf>, Box<dyn Error + Send + Sync>> {
     Ok(dirs)
 }
 
-fn inspect(cli: &Cli, target: &str, list: bool) -> Res {
+fn locate(cli: &Cli, target: &str) -> Result<PathBuf, Box<dyn Error + Send + Sync>> {
     let path = PathBuf::from(target);
-    let path = if path.is_file() {
-        path
+    if path.is_file() {
+        Ok(path)
     } else {
-        resolve(&search(cli)?, target)?
-    };
+        Ok(resolve(&search(cli)?, target)?)
+    }
+}
+
+fn extensions(cli: &Cli, target: &str) -> Res {
+    let module = olean_export::Module::open(&locate(cli, target)?)?;
+    let mut out = io::stdout().lock();
+    serde_json::to_writer(&mut out, &module.decoded()?)?;
+    writeln!(out)?;
+    Ok(())
+}
+
+fn inspect(cli: &Cli, target: &str, list: bool) -> Res {
+    let path = locate(cli, target)?;
     let s = Summary::open(&path)?;
     let flag = |on: bool, s: &'static str| if on { s } else { "" };
     let mut out = io::stdout().lock();

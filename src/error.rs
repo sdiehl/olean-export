@@ -20,7 +20,7 @@ pub enum Error {
     #[error("unsupported olean format {0}")]
     Format(u8),
     #[error(
-        "built by Lean {0}, but only 4.{lo} to 4.{hi} are supported",
+        "built by Lean {0}, but only 4.{lo} to 4.{hi} are supported (--allow-unknown-lean reads it anyway)",
         lo = SUPPORTED.start(),
         hi = SUPPORTED.end()
     )]
@@ -35,6 +35,8 @@ pub enum Error {
     File { path: PathBuf, source: Box<Self> },
     #[error(transparent)]
     Json(#[from] serde_json::Error),
+    #[error(transparent)]
+    Fmt(#[from] std::fmt::Error),
     #[error("blean: {0}")]
     Postcard(#[from] postcard::Error),
     #[error(transparent)]

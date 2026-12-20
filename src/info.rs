@@ -211,6 +211,10 @@ impl Tracker {
                     ..Info::default()
                 }
             }
+            Record::Bytes(v) => Info {
+                hash: hash(&mut self.buf, 18, |b| b.extend_from_slice(v)),
+                ..Info::default()
+            },
             Record::Proj {
                 type_name,
                 idx,

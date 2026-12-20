@@ -393,6 +393,11 @@ impl<'e> Printer<'e> {
                 }
                 Expr::Nat(n) => write!(self.out, "{n}").expect("string"),
                 Expr::Str(s) => quote(&mut self.out, s),
+                Expr::Bytes(b) => {
+                    self.out.push_str("0x");
+                    b.iter()
+                        .for_each(|b| write!(self.out, "{b:02x}").expect("string"));
+                }
                 Expr::Proj(_, i, x) => {
                     todo.extend([
                         Step::Text(format!(".{}", i + 1).into()),

@@ -53,6 +53,7 @@ mod tag {
     pub(super) const CTOR: u8 = 26;
     pub(super) const REC: u8 = 27;
     pub(super) const IND_FLAGS: u8 = 28;
+    pub(super) const BYTES: u8 = 29;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -84,6 +85,7 @@ enum Expr {
     Proj(u32, u64, u32),
     Nat(Box<[u8]>),
     Str(Box<str>),
+    Bytes(Box<[u8]>),
 }
 
 /// A [`Sink`] that computes the key of every declaration in an export.
@@ -228,6 +230,7 @@ impl Keys {
             )),
             Record::Nat(d) => self.push_expr(Expr::Nat(nat_le(d)?.into())),
             Record::Str(s) => self.push_expr(Expr::Str(s.as_ref().into())),
+            Record::Bytes(b) => self.push_expr(Expr::Bytes(b.as_ref().into())),
             Record::Proj {
                 type_name,
                 idx,
@@ -516,6 +519,10 @@ impl<'k> Enc<'k> {
             Expr::Str(s) => {
                 self.buf.push(tag::STRLIT);
                 self.bytes(s.as_bytes());
+            }
+            Expr::Bytes(b) => {
+                self.buf.push(tag::BYTES);
+                self.bytes(b);
             }
         }
         let i = self.next;

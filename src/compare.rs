@@ -36,6 +36,7 @@ enum Key {
     Let(u32, u32, u32, bool),
     Nat(Box<str>),
     Str(Box<str>),
+    Bytes(Box<[u8]>),
     Proj(u32, u64, u32),
 }
 
@@ -293,6 +294,7 @@ impl Sink for &mut Side<'_> {
             } => Key::Let(self.e(*ty), self.e(*value), self.e(*body), *nondep),
             Record::Nat(s) => Key::Nat((**s).into()),
             Record::Str(s) => Key::Str((**s).into()),
+            Record::Bytes(b) => Key::Bytes((**b).into()),
             Record::Proj {
                 type_name,
                 idx,

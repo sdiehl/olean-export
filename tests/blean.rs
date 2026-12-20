@@ -69,3 +69,24 @@ fn truncated() {
     extra.push(0);
     assert!(blean::read(&extra, Ndjson::new(Vec::new())).is_err());
 }
+
+/// The records only format 3.2.0 has, and `mdata` in the shape the official parser reads.
+#[test]
+fn format_3_2_records() {
+    let json = concat!(
+        r#"{"meta":{"format":{"version":"3.2.0"}}}"#,
+        "\n",
+        r#"{"byteArrayVal":"00ff10","ie":0}"#,
+        "\n",
+        r#"{"ie":1,"mdata":{"data":{},"expr":0}}"#,
+        "\n",
+    );
+    let bin = ndjson::read(json.as_bytes(), Blean::new(Vec::new())).unwrap();
+    let back = blean::read(&bin, Ndjson::new(Vec::new())).unwrap();
+    assert_eq!(String::from_utf8(back).unwrap(), json);
+    assert!(ndjson::read(
+        &br#"{"byteArrayVal":"0G","ie":0}"#[..],
+        Ndjson::new(Vec::new())
+    )
+    .is_err());
+}

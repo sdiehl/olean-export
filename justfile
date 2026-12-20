@@ -28,6 +28,31 @@ fixtures toolchain="leanprover/lean4:v4.35.0-rc3":
     done
     rm -f build/*.ir build/*.ir.sig build/edit/*.ir build/edit/*.ir.sig
 
+# Rebuild tests/cases/eras, one olean and its official export per olean layout. `exporter` is
+# lean4export built for `toolchain`, or core's leanexport from Lean 4.38 on.
+era toolchain exporter:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    v={{toolchain}}
+    out=tests/cases/eras/${v##*:v}
+    mkdir -p $out
+    (cd tests/cases/eras && lean +$v -o ${out#tests/cases/eras/}/Era.olean Era.lean)
+    LEAN_PATH=$out {{exporter}} Era > $out/Era.ndjson
+
+# Export `modules` of a toolchain's own library and diff them against the official exporter.
+conform toolchain exporter +modules="Init":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cargo build -q --release
+    lib=$(lean +{{toolchain}} --print-libdir)
+    tmp=$(mktemp -d)
+    for m in {{modules}}; do
+        LEAN_PATH=$lib {{exporter}} $m > $tmp/$m.ref.ndjson
+        ./target/release/olean-export $m -L $lib -q -o $tmp/$m.ndjson
+        ./target/release/olean-export compare $tmp/$m.ndjson $tmp/$m.ref.ndjson
+    done
+    rm -r $tmp
+
 # Check the statement cone of each fixture theorem with a kernel, theorems taken as axioms.
 kernel checker="nl-fast":
     #!/usr/bin/env bash
@@ -37,3 +62,11 @@ kernel checker="nl-fast":
         ./target/release/olean-export statement -L tests/cases/build -f ndjson \
             -c "${c#*:}" "${c%%:*}" | {{checker}} -
     done
+
+# Rebuild tests/cases/ext, the olean the extension readers are tested on, for one toolchain.
+ext toolchain:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    v={{toolchain}}
+    mkdir -p tests/cases/ext/${v##*:v}
+    cd tests/cases/ext && lean +$v -o ${v##*:v}/Attrs.olean Attrs.lean

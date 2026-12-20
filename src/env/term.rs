@@ -1,3 +1,4 @@
+use crate::record::IndFlags;
 use serde::{Deserialize, Serialize};
 use std::{
     fmt,
@@ -94,6 +95,8 @@ pub enum Expr {
     Nat(Box<Box<str>>),
     Str(Box<Box<str>>),
     Proj(NameId, u32, ExprId),
+    /// A byte array literal, from Lean 4.38 on.
+    Bytes(Box<Box<[u8]>>),
 }
 
 const _: () = assert!(std::mem::size_of::<Expr>() == 16);
@@ -109,6 +112,7 @@ impl PartialEq for Expr {
             | (Self::Pi(_, t, b, _), Self::Pi(_, u, c, _)) => t == u && b == c,
             (Self::Let(x), Self::Let(y)) => x.1 == y.1 && x.2 == y.2 && x.3 == y.3,
             (Self::Nat(a), Self::Nat(b)) | (Self::Str(a), Self::Str(b)) => a == b,
+            (Self::Bytes(a), Self::Bytes(b)) => a == b,
             (Self::Proj(n, i, x), Self::Proj(m, j, y)) => n == m && i == j && x == y,
             _ => false,
         }
@@ -134,6 +138,7 @@ impl Hash for Expr {
                 h.write_u32(l.3 .0);
             }
             Self::Nat(v) | Self::Str(v) => h.write(v.as_bytes()),
+            Self::Bytes(v) => h.write(v),
             Self::Proj(n, i, x) => {
                 h.write_u64(pack(n.0, x.0));
                 h.write_u64(u64::from(*i));
@@ -156,6 +161,7 @@ impl Expr {
             Self::Nat(_) => 7,
             Self::Str(_) => 8,
             Self::Proj(..) => 9,
+            Self::Bytes(_) => 10,
         }
     }
 }
@@ -198,7 +204,7 @@ pub struct Body {
     pub all: Vec<NameId>,
 }
 
-/// A theorem. Its value is `None` when [`Env::load_cone`] did not need it.
+/// A theorem. Its value is `None` when [`crate::Env::load_cone`] did not need it.
 #[derive(Debug)]
 pub struct Theorem {
     pub value: Option<ExprId>,
@@ -213,7 +219,10 @@ pub struct Inductive {
     pub ctors: Vec<NameId>,
     pub num_nested: u64,
     pub is_rec: bool,
+    /// Always false from Lean 4.38 on, which no longer records it.
     pub is_reflexive: bool,
+    /// What the kernel computed for the type, from Lean 4.38 on.
+    pub flags: Option<IndFlags>,
 }
 
 #[derive(Debug)]

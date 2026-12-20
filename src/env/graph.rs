@@ -70,6 +70,7 @@ pub struct Refs {
     pub names: Box<[NameId]>,
     nat: bool,
     str: bool,
+    bytes: bool,
 }
 
 /// Every constant of a set of root modules and their imports, in load order, with what
@@ -89,15 +90,19 @@ pub struct Graph {
     index: FxHashMap<NameId, u32>,
     recursors: FxHashMap<NameId, Vec<NameId>>,
     refs: Vec<Option<Refs>>,
-    builtins: [Option<NameId>; 8],
+    builtins: [Option<NameId>; 11],
+    format_3_2: bool,
     pool: rayon::ThreadPool,
 }
 
-/// `Nat`, `Char.ofNat`, `String.ofList`, then `Eq` and the quotient constants.
-const BUILTINS: [&str; 8] = [
+/// `Nat`, what string and byte array literals unfold to, then `Eq` and the quotient constants.
+const BUILTINS: [&str; 11] = [
     "Nat",
     "Char.ofNat",
     "String.ofList",
+    "String",
+    "ByteArray",
+    "UInt8.ofNat",
     "Eq",
     "Quot",
     "Quot.mk",
@@ -109,6 +114,7 @@ struct Catalog {
     nodes: Vec<Node>,
     imports: Vec<Import>,
     skipped: usize,
+    format_3_2: bool,
 }
 
 impl Graph {
@@ -128,13 +134,14 @@ impl Graph {
                 .collect::<Result<Vec<_>>>()
         })?;
         let names = names.freeze();
-        let (mut nodes, mut imports, mut ends, mut skipped) =
-            (Vec::new(), Vec::new(), Vec::new(), 0);
+        let (mut nodes, mut imports, mut ends, mut skipped, mut format_3_2) =
+            (Vec::new(), Vec::new(), Vec::new(), 0, false);
         for c in cats {
             nodes.extend(c.nodes);
             imports.push(c.imports);
             ends.push(nodes.len());
             skipped += c.skipped;
+            format_3_2 |= c.format_3_2;
         }
         let mut index = FxHashMap::default();
         let mut recursors: FxHashMap<NameId, Vec<NameId>> = FxHashMap::default();
@@ -163,6 +170,7 @@ impl Graph {
             index,
             recursors,
             builtins,
+            format_3_2,
             pool,
         })
     }
@@ -263,11 +271,18 @@ impl Graph {
     /// The names node `i` leads an export to: those its terms name, the constants its
     /// literals stand for, and the rest of its inductive or quotient block.
     fn succ(&self, i: usize, refs: &Refs, mut f: impl FnMut(NameId)) {
-        let [nat, chr, string, eq, quot @ ..] = self.builtins;
+        let [nat, chr, of_list, string, bytes, u8, eq, quot @ ..] = self.builtins;
         refs.names.iter().for_each(|&n| f(n));
-        let nat = nat.filter(|_| refs.nat);
-        let str = [chr, string].map(|b| b.filter(|_| refs.str));
-        std::iter::once(nat).chain(str).flatten().for_each(&mut f);
+        let new = self.format_3_2;
+        let lits = [
+            nat.filter(|_| refs.nat),
+            chr.filter(|_| refs.str),
+            of_list.filter(|_| refs.str),
+            string.filter(|_| new && refs.str),
+            bytes.filter(|_| new && (refs.str || refs.bytes)),
+            u8.filter(|_| new && (refs.str || refs.bytes)),
+        ];
+        lits.into_iter().flatten().for_each(&mut f);
         let node = &self.nodes[i];
         match &node.shape {
             Shape::Quot => quot.into_iter().chain([eq]).flatten().for_each(f),
@@ -378,6 +393,7 @@ fn catalog(names: &Shared<Name>, m: usize, path: &Path) -> Result<Catalog> {
         nodes,
         imports: img.imports()?,
         skipped,
+        format_3_2: img.header.format_3_2(),
     })
 }
 
@@ -479,13 +495,11 @@ impl<'a> Scanner<'a> {
                 5 => todo.extend([f(0)?, f(1)?]),
                 6 | 7 => todo.extend([f(1)?, f(2)?]),
                 8 => todo.extend([f(1)?, f(2)?, f(3)?]),
-                9 => {
-                    if img.tag(f(0)?)? == 0 {
-                        out.nat = true;
-                    } else {
-                        out.str = true;
-                    }
-                }
+                9 => match img.tag(f(0)?)? {
+                    0 => out.nat = true,
+                    1 => out.str = true,
+                    _ => out.bytes = true,
+                },
                 10 => todo.push(f(1)?),
                 11 => todo.push(f(2)?),
                 t => {

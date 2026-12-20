@@ -7,20 +7,33 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use std::{mem, path::PathBuf};
 
 /// Constants the kernel relies on without a term naming them: `Nat` for numeric literals,
-/// what string literals unfold to, and `Eq` with the quotient constants.
+/// what string and byte array literals unfold to, and `Eq` with the quotient constants.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Builtins {
     nat: Option<NameId>,
-    strs: [Option<NameId>; 2],
+    strs: [Option<NameId>; 5],
+    bytes: [Option<NameId>; 2],
     pub(crate) quot: [Option<NameId>; 5],
 }
 
 impl Builtins {
     pub(crate) fn find(env: &Env) -> Self {
         let find = |s| env.find_name(s);
+        let mut strs = [
+            "Char.ofNat",
+            "String.ofList",
+            "String",
+            "ByteArray",
+            "UInt8.ofNat",
+        ]
+        .map(find);
+        if !env.header.format_3_2() {
+            strs[2..].fill(None);
+        }
         Self {
             nat: find("Nat"),
-            strs: [find("Char.ofNat"), find("String.ofList")],
+            strs,
+            bytes: [strs[3], strs[4]],
             quot: ["Eq", "Quot", "Quot.mk", "Quot.lift", "Quot.ind"].map(find),
         }
     }
@@ -243,6 +256,11 @@ impl Env {
             Expr::Nat(_) => b.nat.into_iter().for_each(|c| f(Dep::Literal(c))),
             Expr::Str(_) => b
                 .strs
+                .into_iter()
+                .flatten()
+                .for_each(|c| f(Dep::Literal(c))),
+            Expr::Bytes(_) => b
+                .bytes
                 .into_iter()
                 .flatten()
                 .for_each(|c| f(Dep::Literal(c))),

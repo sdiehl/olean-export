@@ -15,6 +15,7 @@ use crate::{
         is_scalar, small_nat, Header, Image, Safety, AXIOM, CTOR, DEFN, INDUCT, OPAQUE, QUOT, REC,
         THM,
     },
+    record::IndFlags,
 };
 use rayon::prelude::*;
 use rustc_hash::FxHashMap;
@@ -106,6 +107,9 @@ impl Image {
     fn join_name(&self, mut o: u64, escaped: bool) -> Result<String> {
         let mut parts = Vec::new();
         while !is_scalar(o) && self.tag(o)? != 0 {
+            if parts.len() > self.slots() {
+                return Err(corrupt(format!("cyclic name at {o:#x}")));
+            }
             parts.push(if self.tag(o)? == 1 {
                 let s = self.str(self.field(o, 1)?)?;
                 if escaped {
@@ -338,10 +342,10 @@ impl<'a> Decoder<'a> {
                 9 => {
                     let lit = f(0)?;
                     let val = img.field(lit, 0)?;
-                    if img.tag(lit)? == 0 {
-                        Expr::Nat(Box::new(img.nat_decimal(val)?.into()))
-                    } else {
-                        Expr::Str(Box::new(img.str(val)?.into()))
+                    match img.tag(lit)? {
+                        0 => Expr::Nat(Box::new(img.nat_decimal(val)?.into())),
+                        1 => Expr::Str(Box::new(img.str(val)?.into())),
+                        _ => Expr::Bytes(Box::new(img.sarray(val, "a byte array")?.into())),
                     }
                 }
                 10 => {
@@ -391,6 +395,7 @@ impl<'a> Decoder<'a> {
             self.tables.levels.intern(Level::Param(p));
         }
         let ty = self.expr(img.field(cv, 2)?)?;
+        let new = img.header.format_3_2();
         let kind = match tag {
             AXIOM => Kind::Axiom,
             DEFN => {
@@ -434,7 +439,19 @@ impl<'a> Decoder<'a> {
                 ctors: self.names(f(4)?)?,
                 num_nested: nat(5)?,
                 is_rec: img.scalar_u8(val, 0)? != 0,
-                is_reflexive: img.scalar_u8(val, 2)? != 0,
+                is_reflexive: !new && img.scalar_u8(val, 2)? != 0,
+                flags: if new {
+                    let b = |i| Ok::<_, Error>(img.scalar_u8(val, i)? != 0);
+                    Some(IndFlags {
+                        is_impredicative: b(2)?,
+                        is_k: b(3)?,
+                        has_projections: b(4)?,
+                        has_eta: b(5)?,
+                        has_large_elim: b(6)?,
+                    })
+                } else {
+                    None
+                },
             }),
             CTOR => Kind::Ctor(Ctor {
                 induct: self.name(f(1)?)?,

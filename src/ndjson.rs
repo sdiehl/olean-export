@@ -164,11 +164,11 @@ impl<W: Write> Ndjson<W> {
                 .s(r#","isK":"#)
                 .b(f.is_k);
         }
-        self.s(r#","isRec":"#)
-            .b(t.is_rec)
-            .s(r#","isReflexive":"#)
-            .b(t.is_reflexive)
-            .s(",")
+        self.s(r#","isRec":"#).b(t.is_rec);
+        if t.flags.is_none() {
+            self.s(r#","isReflexive":"#).b(t.is_reflexive);
+        }
+        self.s(",")
             .unsafe_(t.is_unsafe)
             .s(",")
             .lp_name(&t.head)
@@ -333,6 +333,13 @@ impl<W: Write> Sink for Ndjson<W> {
             Record::Str(v) => {
                 self.s(r#"{"ie":"#).n(id).s(r#","strVal":"#).q(v).s("}");
             }
+            Record::Bytes(v) => {
+                self.s(r#"{"byteArrayVal":""#);
+                for b in v.iter() {
+                    write!(self.buf, "{b:02x}").expect("string");
+                }
+                self.s(r#"","ie":"#).n(id).s("}");
+            }
             Record::Proj {
                 type_name,
                 idx,
@@ -351,7 +358,7 @@ impl<W: Write> Sink for Ndjson<W> {
             Record::MData(x) => {
                 self.s(r#"{"ie":"#)
                     .n(id)
-                    .s(r#","mdata":{"expr":"#)
+                    .s(r#","mdata":{"data":{},"expr":"#)
                     .n(*x)
                     .s("}}");
             }
@@ -580,6 +587,7 @@ const KEYS: &[&str] = &[
     "letE",
     "natVal",
     "strVal",
+    "byteArrayVal",
     "proj",
     "mdata",
     "axiom",
@@ -660,6 +668,20 @@ impl<'de> Visitor<'de> for LineVisitor {
                 }
                 "natVal" => Record::Nat(m.next_value::<String>()?.into()),
                 "strVal" => Record::Str(m.next_value::<String>()?.into()),
+                "byteArrayVal" => {
+                    let h = m.next_value::<String>()?;
+                    let nib = |c: u8| (c as char).to_digit(16).filter(|_| !c.is_ascii_uppercase());
+                    let bytes = h
+                        .as_bytes()
+                        .chunks(2)
+                        .map(|p| match *p {
+                            [a, b] => Some(u8::try_from(nib(a)? << 4 | nib(b)?).ok()?),
+                            _ => None,
+                        })
+                        .collect::<Option<Vec<u8>>>()
+                        .ok_or_else(|| de::Error::custom("byteArrayVal is not lowercase hex"))?;
+                    Record::Bytes(bytes.into())
+                }
                 "proj" => {
                     let JProj {
                         type_name,
@@ -875,8 +897,12 @@ impl JDecl {
             ctors: need!(self.ctors, "ctors"),
             num_nested: need!(self.num_nested, "numNested"),
             is_rec: need!(self.is_rec, "isRec"),
-            is_reflexive: need!(self.is_reflexive, "isReflexive"),
             flags: self.flags()?,
+            is_reflexive: match self.is_reflexive {
+                Some(r) => r,
+                None if self.is_impredicative.is_some() => false,
+                None => return Err(de::Error::missing_field("isReflexive")),
+            },
             head: self.head(),
         })
     }

@@ -1,0 +1,932 @@
+---
+source: tests/extension.rs
+expression: new
+---
+{
+  "moduleDocs": [
+    {
+      "doc": "Declarations for the extension readers.",
+      "range": {
+        "start": {
+          "line": 1,
+          "column": 0
+        },
+        "end": {
+          "line": 1,
+          "column": 46
+        }
+      }
+    }
+  ],
+  "docstrings": [
+    [
+      "Attrs.Point",
+      "A point."
+    ],
+    [
+      "Attrs.double",
+      "Twice `n`."
+    ]
+  ],
+  "ranges": [
+    {
+      "name": "Attrs.Point",
+      "range": {
+        "start": {
+          "line": 5,
+          "column": 0
+        },
+        "end": {
+          "line": 8,
+          "column": 9
+        }
+      },
+      "selection": {
+        "start": {
+          "line": 6,
+          "column": 10
+        },
+        "end": {
+          "line": 6,
+          "column": 15
+        }
+      }
+    },
+    {
+      "name": "Attrs.one",
+      "range": {
+        "start": {
+          "line": 29,
+          "column": 0
+        },
+        "end": {
+          "line": 29,
+          "column": 26
+        }
+      },
+      "selection": {
+        "start": {
+          "line": 29,
+          "column": 12
+        },
+        "end": {
+          "line": 29,
+          "column": 15
+        }
+      }
+    },
+    {
+      "name": "Attrs.Point3",
+      "range": {
+        "start": {
+          "line": 10,
+          "column": 0
+        },
+        "end": {
+          "line": 11,
+          "column": 9
+        }
+      },
+      "selection": {
+        "start": {
+          "line": 10,
+          "column": 10
+        },
+        "end": {
+          "line": 10,
+          "column": 16
+        }
+      }
+    },
+    {
+      "name": "Attrs.slow",
+      "range": {
+        "start": {
+          "line": 35,
+          "column": 0
+        },
+        "end": {
+          "line": 35,
+          "column": 51
+        }
+      },
+      "selection": {
+        "start": {
+          "line": 35,
+          "column": 26
+        },
+        "end": {
+          "line": 35,
+          "column": 30
+        }
+      }
+    },
+    {
+      "name": "Attrs.scopedInst",
+      "range": {
+        "start": {
+          "line": 18,
+          "column": 0
+        },
+        "end": {
+          "line": 18,
+          "column": 61
+        }
+      },
+      "selection": {
+        "start": {
+          "line": 18,
+          "column": 16
+        },
+        "end": {
+          "line": 18,
+          "column": 26
+        }
+      }
+    },
+    {
+      "name": "Attrs.Point3.mk",
+      "range": {
+        "start": {
+          "line": 10,
+          "column": 10
+        },
+        "end": {
+          "line": 10,
+          "column": 16
+        }
+      },
+      "selection": {
+        "start": {
+          "line": 10,
+          "column": 10
+        },
+        "end": {
+          "line": 10,
+          "column": 16
+        }
+      }
+    },
+    {
+      "name": "Attrs.ffi",
+      "range": {
+        "start": {
+          "line": 33,
+          "column": 0
+        },
+        "end": {
+          "line": 33,
+          "column": 44
+        }
+      },
+      "selection": {
+        "start": {
+          "line": 33,
+          "column": 29
+        },
+        "end": {
+          "line": 33,
+          "column": 32
+        }
+      }
+    },
+    {
+      "name": "Attrs.inst",
+      "range": {
+        "start": {
+          "line": 16,
+          "column": 0
+        },
+        "end": {
+          "line": 16,
+          "column": 57
+        }
+      },
+      "selection": {
+        "start": {
+          "line": 16,
+          "column": 27
+        },
+        "end": {
+          "line": 16,
+          "column": 31
+        }
+      }
+    },
+    {
+      "name": "Attrs.Point.mk",
+      "range": {
+        "start": {
+          "line": 6,
+          "column": 10
+        },
+        "end": {
+          "line": 6,
+          "column": 15
+        }
+      },
+      "selection": {
+        "start": {
+          "line": 6,
+          "column": 10
+        },
+        "end": {
+          "line": 6,
+          "column": 15
+        }
+      }
+    },
+    {
+      "name": "Attrs.twice",
+      "range": {
+        "start": {
+          "line": 31,
+          "column": 0
+        },
+        "end": {
+          "line": 31,
+          "column": 76
+        }
+      },
+      "selection": {
+        "start": {
+          "line": 31,
+          "column": 55
+        },
+        "end": {
+          "line": 31,
+          "column": 60
+        }
+      }
+    },
+    {
+      "name": "Attrs.Default.default",
+      "range": {
+        "start": {
+          "line": 14,
+          "column": 2
+        },
+        "end": {
+          "line": 14,
+          "column": 9
+        }
+      },
+      "selection": {
+        "start": {
+          "line": 14,
+          "column": 2
+        },
+        "end": {
+          "line": 14,
+          "column": 9
+        }
+      }
+    },
+    {
+      "name": "Attrs.Point.x",
+      "range": {
+        "start": {
+          "line": 7,
+          "column": 2
+        },
+        "end": {
+          "line": 7,
+          "column": 3
+        }
+      },
+      "selection": {
+        "start": {
+          "line": 7,
+          "column": 2
+        },
+        "end": {
+          "line": 7,
+          "column": 3
+        }
+      }
+    },
+    {
+      "name": "Attrs.double",
+      "range": {
+        "start": {
+          "line": 20,
+          "column": 0
+        },
+        "end": {
+          "line": 21,
+          "column": 66
+        }
+      },
+      "selection": {
+        "start": {
+          "line": 21,
+          "column": 35
+        },
+        "end": {
+          "line": 21,
+          "column": 41
+        }
+      }
+    },
+    {
+      "name": "Attrs.Default",
+      "range": {
+        "start": {
+          "line": 13,
+          "column": 0
+        },
+        "end": {
+          "line": 14,
+          "column": 17
+        }
+      },
+      "selection": {
+        "start": {
+          "line": 13,
+          "column": 6
+        },
+        "end": {
+          "line": 13,
+          "column": 13
+        }
+      }
+    },
+    {
+      "name": "Attrs.double_zero",
+      "range": {
+        "start": {
+          "line": 25,
+          "column": 0
+        },
+        "end": {
+          "line": 25,
+          "column": 55
+        }
+      },
+      "selection": {
+        "start": {
+          "line": 25,
+          "column": 16
+        },
+        "end": {
+          "line": 25,
+          "column": 27
+        }
+      }
+    },
+    {
+      "name": "Attrs.Default.mk",
+      "range": {
+        "start": {
+          "line": 13,
+          "column": 6
+        },
+        "end": {
+          "line": 13,
+          "column": 13
+        }
+      },
+      "selection": {
+        "start": {
+          "line": 13,
+          "column": 6
+        },
+        "end": {
+          "line": 13,
+          "column": 13
+        }
+      }
+    },
+    {
+      "name": "Attrs.Point.y",
+      "range": {
+        "start": {
+          "line": 8,
+          "column": 2
+        },
+        "end": {
+          "line": 8,
+          "column": 3
+        }
+      },
+      "selection": {
+        "start": {
+          "line": 8,
+          "column": 2
+        },
+        "end": {
+          "line": 8,
+          "column": 3
+        }
+      }
+    },
+    {
+      "name": "Attrs.Point3.z",
+      "range": {
+        "start": {
+          "line": 11,
+          "column": 2
+        },
+        "end": {
+          "line": 11,
+          "column": 3
+        }
+      },
+      "selection": {
+        "start": {
+          "line": 11,
+          "column": 2
+        },
+        "end": {
+          "line": 11,
+          "column": 3
+        }
+      }
+    },
+    {
+      "name": "Attrs.choice",
+      "range": {
+        "start": {
+          "line": 37,
+          "column": 0
+        },
+        "end": {
+          "line": 37,
+          "column": 54
+        }
+      },
+      "selection": {
+        "start": {
+          "line": 37,
+          "column": 18
+        },
+        "end": {
+          "line": 37,
+          "column": 24
+        }
+      }
+    },
+    {
+      "name": "Attrs.Point3.toPoint",
+      "range": {
+        "start": {
+          "line": 10,
+          "column": 0
+        },
+        "end": {
+          "line": 11,
+          "column": 9
+        }
+      },
+      "selection": {
+        "start": {
+          "line": 10,
+          "column": 25
+        },
+        "end": {
+          "line": 10,
+          "column": 30
+        }
+      }
+    },
+    {
+      "name": "Attrs.secret",
+      "range": {
+        "start": {
+          "line": 23,
+          "column": 0
+        },
+        "end": {
+          "line": 23,
+          "column": 36
+        }
+      },
+      "selection": {
+        "start": {
+          "line": 23,
+          "column": 19
+        },
+        "end": {
+          "line": 23,
+          "column": 25
+        }
+      }
+    },
+    {
+      "name": "Attrs.zero_add'",
+      "range": {
+        "start": {
+          "line": 27,
+          "column": 0
+        },
+        "end": {
+          "line": 27,
+          "column": 72
+        }
+      },
+      "selection": {
+        "start": {
+          "line": 27,
+          "column": 23
+        },
+        "end": {
+          "line": 27,
+          "column": 32
+        }
+      }
+    }
+  ],
+  "reducibility": [
+    [
+      "Attrs.Point3.noConfusionType",
+      "reducible"
+    ],
+    [
+      "Attrs.Default.mk.noConfusion",
+      "reducible"
+    ],
+    [
+      "Attrs.scopedInst",
+      "instanceReducible"
+    ],
+    [
+      "Attrs.Point3.casesOn",
+      "reducible"
+    ],
+    [
+      "Attrs.Point.noConfusionType",
+      "reducible"
+    ],
+    [
+      "Attrs.inst",
+      "instanceReducible"
+    ],
+    [
+      "Attrs.Point.recOn",
+      "reducible"
+    ],
+    [
+      "Attrs.Point.x",
+      "reducible"
+    ],
+    [
+      "Attrs.Point._sizeOf_inst",
+      "instanceReducible"
+    ],
+    [
+      "Attrs.double",
+      "reducible"
+    ],
+    [
+      "Attrs.Point.noConfusion",
+      "reducible"
+    ],
+    [
+      "Attrs.Point.y",
+      "reducible"
+    ],
+    [
+      "Attrs.Point3.mk.noConfusion",
+      "reducible"
+    ],
+    [
+      "Attrs.Point3.recOn",
+      "reducible"
+    ],
+    [
+      "Attrs.Point.casesOn",
+      "reducible"
+    ],
+    [
+      "Attrs.Point3._sizeOf_inst",
+      "instanceReducible"
+    ],
+    [
+      "Attrs.Point3.z",
+      "reducible"
+    ],
+    [
+      "Attrs.Point3.noConfusion",
+      "reducible"
+    ],
+    [
+      "Attrs.Default.noConfusion",
+      "reducible"
+    ],
+    [
+      "Attrs.Point3.toPoint",
+      "reducible"
+    ],
+    [
+      "Attrs.secret",
+      "irreducible"
+    ],
+    [
+      "Attrs.Default.casesOn",
+      "reducible"
+    ],
+    [
+      "Attrs.Default.recOn",
+      "reducible"
+    ],
+    [
+      "Attrs.Point.mk.noConfusion",
+      "reducible"
+    ],
+    [
+      "Attrs.Default.noConfusionType",
+      "reducible"
+    ]
+  ],
+  "inline": [
+    [
+      "Attrs.Point3.ctorIdx",
+      "macroInline"
+    ],
+    [
+      "Attrs.Point.ctorIdx",
+      "macroInline"
+    ],
+    [
+      "Attrs.double",
+      "inline"
+    ],
+    [
+      "Attrs.Default.ctorIdx",
+      "macroInline"
+    ]
+  ],
+  "instances": [
+    {
+      "name": "Attrs.Point._sizeOf_inst",
+      "priority": 1000,
+      "scope": null
+    },
+    {
+      "name": "Attrs.Point3._sizeOf_inst",
+      "priority": 1000,
+      "scope": null
+    },
+    {
+      "name": "Attrs.inst",
+      "priority": 100,
+      "scope": null
+    },
+    {
+      "name": "Attrs.scopedInst",
+      "priority": 1000,
+      "scope": "Attrs"
+    }
+  ],
+  "simp": [
+    {
+      "rule": {
+        "lemma": {
+          "name": "Attrs.Point.mk.sizeOf_spec",
+          "priority": 1000,
+          "post": true,
+          "inverted": false
+        }
+      },
+      "scope": null
+    },
+    {
+      "rule": {
+        "lemma": {
+          "name": "Attrs.Point.mk.injEq",
+          "priority": 1000,
+          "post": true,
+          "inverted": false
+        }
+      },
+      "scope": null
+    },
+    {
+      "rule": {
+        "lemma": {
+          "name": "Attrs.Point3.mk.sizeOf_spec",
+          "priority": 1000,
+          "post": true,
+          "inverted": false
+        }
+      },
+      "scope": null
+    },
+    {
+      "rule": {
+        "lemma": {
+          "name": "Attrs.Point3.mk.injEq",
+          "priority": 1000,
+          "post": true,
+          "inverted": false
+        }
+      },
+      "scope": null
+    },
+    {
+      "rule": {
+        "lemma": {
+          "name": "Attrs.double_zero",
+          "priority": 1000,
+          "post": true,
+          "inverted": false
+        }
+      },
+      "scope": null
+    },
+    {
+      "rule": {
+        "lemma": {
+          "name": "Attrs.zero_add'",
+          "priority": 10000,
+          "post": false,
+          "inverted": false
+        }
+      },
+      "scope": null
+    },
+    {
+      "rule": {
+        "lemma": {
+          "name": "Attrs.one.eq_1",
+          "priority": 1000,
+          "post": true,
+          "inverted": false
+        }
+      },
+      "scope": null
+    },
+    {
+      "rule": {
+        "unfoldWith": [
+          "Attrs.one",
+          [
+            "Attrs.one.eq_1"
+          ]
+        ]
+      },
+      "scope": null
+    },
+    {
+      "rule": {
+        "unfold": "Attrs.one"
+      },
+      "scope": null
+    }
+  ],
+  "classes": [
+    {
+      "name": "Attrs.Default",
+      "outParams": [
+        1
+      ]
+    }
+  ],
+  "structures": [
+    {
+      "name": "Attrs.Point",
+      "fields": [
+        {
+          "name": "x",
+          "projection": "Attrs.Point.x",
+          "subobject": null,
+          "binderInfo": "default"
+        },
+        {
+          "name": "y",
+          "projection": "Attrs.Point.y",
+          "subobject": null,
+          "binderInfo": "default"
+        }
+      ],
+      "parents": []
+    },
+    {
+      "name": "Attrs.Point3",
+      "fields": [
+        {
+          "name": "toPoint",
+          "projection": "Attrs.Point3.toPoint",
+          "subobject": "Attrs.Point",
+          "binderInfo": "default"
+        },
+        {
+          "name": "z",
+          "projection": "Attrs.Point3.z",
+          "subobject": null,
+          "binderInfo": "default"
+        }
+      ],
+      "parents": [
+        {
+          "name": "Attrs.Point",
+          "projection": "Attrs.Point3.toPoint",
+          "subobject": true
+        }
+      ]
+    },
+    {
+      "name": "Attrs.Default",
+      "fields": [
+        {
+          "name": "default",
+          "projection": "Attrs.Default.default",
+          "subobject": null,
+          "binderInfo": "default"
+        }
+      ],
+      "parents": []
+    }
+  ],
+  "projections": [
+    {
+      "name": "Attrs.Default.default",
+      "ctor": "Attrs.Default.mk",
+      "numParams": 2,
+      "index": 0,
+      "fromClass": true
+    },
+    {
+      "name": "Attrs.Point.x",
+      "ctor": "Attrs.Point.mk",
+      "numParams": 0,
+      "index": 0,
+      "fromClass": false
+    },
+    {
+      "name": "Attrs.Point.y",
+      "ctor": "Attrs.Point.mk",
+      "numParams": 0,
+      "index": 1,
+      "fromClass": false
+    },
+    {
+      "name": "Attrs.Point3.z",
+      "ctor": "Attrs.Point3.mk",
+      "numParams": 0,
+      "index": 1,
+      "fromClass": false
+    },
+    {
+      "name": "Attrs.Point3.toPoint",
+      "ctor": "Attrs.Point3.mk",
+      "numParams": 0,
+      "index": 0,
+      "fromClass": false
+    }
+  ],
+  "externs": [
+    {
+      "name": "Attrs.ffi",
+      "entries": [
+        {
+          "standard": {
+            "backend": "all",
+            "function": "attrs_ffi"
+          }
+        }
+      ]
+    }
+  ],
+  "implementedBy": [
+    [
+      "Attrs.slow",
+      "Attrs.ffi"
+    ]
+  ],
+  "deprecated": [
+    {
+      "name": "Attrs.twice",
+      "newName": "Attrs.double",
+      "text": null,
+      "since": "2026-01-01"
+    }
+  ],
+  "protected": [
+    "Attrs.Point3.noConfusionType",
+    "Attrs.Point3.ctorIdx",
+    "Attrs.Point.noConfusionType",
+    "Attrs.Point.ctorIdx",
+    "Attrs.Point.recOn",
+    "Attrs.double",
+    "Attrs.Point.noConfusion",
+    "Attrs.Default.ctorIdx",
+    "Attrs.Point3.recOn",
+    "Attrs.Point3.noConfusion",
+    "Attrs.Default.noConfusion",
+    "Attrs.Default.recOn",
+    "Attrs.Default.noConfusionType"
+  ],
+  "noncomputable": [
+    "Attrs.choice"
+  ],
+  "auxRecursors": [
+    "Attrs.Point3.casesOn",
+    "Attrs.Point.recOn",
+    "Attrs.Point3.recOn",
+    "Attrs.Point.casesOn",
+    "Attrs.Default.casesOn",
+    "Attrs.Default.recOn"
+  ],
+  "matchPatterns": []
+}

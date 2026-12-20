@@ -45,7 +45,7 @@ impl Mark {
     }
 }
 
-/// Streams an [`Env`] in lean4export 3.1.0 order to a [`Sink`], NDJSON by default. Ids are
+/// Streams an [`Env`] in lean4export order to a [`Sink`], NDJSON by default. Ids are
 /// assigned on first use and every record only refers to records already written.
 #[derive(Debug)]
 pub struct Exporter<'a, S: Sink> {
@@ -332,7 +332,7 @@ impl<'a, S: Sink> Exporter<'a, S> {
         let h = &self.env.header;
         let mut meta = serde_json::json!({
             "exporter": {"name": "olean-export", "version": env!("CARGO_PKG_VERSION")},
-            "format": {"version": "3.1.0"},
+            "format": {"version": if h.format_3_2() { "3.2.0" } else { "3.1.0" }},
             "lean": {"githash": h.githash, "version": h.version},
         });
         if let Some(m) = module {
@@ -485,7 +485,7 @@ impl<'a, S: Sink> Exporter<'a, S> {
                         self.name(n)?;
                         work.extend([(b, false), (v, false), (t, false)]);
                     }
-                    Expr::Nat(_) | Expr::Str(_) => {
+                    Expr::Nat(_) | Expr::Str(_) | Expr::Bytes(_) => {
                         let mut lits = Vec::new();
                         self.env.children(e, &self.builtins, |d| lits.push(d));
                         for d in lits {
@@ -535,6 +535,7 @@ impl<'a, S: Sink> Exporter<'a, S> {
                 },
                 Expr::Nat(v) => Record::Nat((**v).as_ref().into()),
                 Expr::Str(v) => Record::Str((**v).as_ref().into()),
+                Expr::Bytes(v) => Record::Bytes((**v).as_ref().into()),
                 Expr::Proj(n, i, x) => Record::Proj {
                     type_name: name(n),
                     idx: u64::from(*i),
@@ -777,6 +778,7 @@ impl<'a, S: Sink> Exporter<'a, S> {
                 num_nested,
                 is_rec,
                 is_reflexive,
+                flags,
             } = ind;
             let head = self.header(ty)?;
             let (all, ctors) = (self.name_list(all)?, self.name_list(ctors)?);
@@ -790,7 +792,7 @@ impl<'a, S: Sink> Exporter<'a, S> {
                 num_nested: *num_nested,
                 is_rec: *is_rec,
                 is_reflexive: *is_reflexive,
-                flags: None,
+                flags: *flags,
             });
         }
         self.decl(Decl::Inductive {

@@ -82,3 +82,54 @@ jobs:
 
       - name: Build
         run: cargo build --all-targets --all-features --locked
+
+  conform:
+    name: Lean ${{ matrix.lean }}
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # exporter: a lean4export ref built for that release, or empty for core's leanexport
+          - lean: v4.35.0
+            exporter: v4.35.0
+          - lean: v4.37.1
+            exporter: cd26dd8
+          - lean: v4.38.0-rc1
+            exporter: ""
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.0
+
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install just
+        uses: taiki-e/install-action@v2
+        with:
+          tool: just
+
+      - name: Install Lean
+        run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/elan" toolchain install leanprover/lean4:${{ matrix.lean }}
+
+      - name: Build lean4export
+        if: matrix.exporter != ''
+        run: |
+          git init -q lean4export && cd lean4export
+          git fetch -q --depth 1 https://github.com/leanprover/lean4export ${{ matrix.exporter }}
+          git checkout -q FETCH_HEAD
+          echo leanprover/lean4:${{ matrix.lean }} > lean-toolchain
+          lake build
+
+      - name: Compare with the official exporter
+        run: |
+          exporter=lean4export/.lake/build/bin/lean4export
+          [ -x "$exporter" ] || exporter="$(lean +leanprover/lean4:${{ matrix.lean }} --print-prefix)/bin/leanexport"
+          just conform leanprover/lean4:${{ matrix.lean }} "$exporter" Init

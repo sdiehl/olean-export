@@ -59,6 +59,7 @@ fn expr(env: &Env, e: ExprId, ctx: &mut Vec<String>) -> String {
         }
         Expr::Nat(v) => v.to_string(),
         Expr::Str(v) => format!("{v:?}"),
+        Expr::Bytes(v) => format!("{v:02x?}"),
         Expr::Proj(_, i, x) => format!("({}).{}", expr(env, *x, ctx), i + 1),
     }
 }

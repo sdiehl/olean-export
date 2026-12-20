@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.10.0 (2026-12-20)
+
+- Read Lean 4.37 and 4.38 oleans (formats 4 and 5).
+- Lean 4.38 exports as format 3.2.0.
+- Add `Expr::Bytes` and `Record::Bytes`, byte array literals.
+- Add `Inductive::flags` and `Header::format`.
+- Add `--allow-unknown-lean` and `allow_unknown_lean`.
+- `mdata` records carry `"data"`, as lean4export reads them.
+- `isReflexive` is omitted when 3.2.0 flags are written.
+- Add `Module` and `Obj`, safe raw object access.
+- Add `extension`, decoders for docstrings, ranges and attributes.
+- Add `extensions`, a module's docstrings and attributes as JSON.
+- Add `Module::from_bytes`, oleans from memory.
+- Add the `mmap` feature, on by default.
+- Add `just conform`, compare against the official exporter.
+- CI compares `Init` with the official exporter per Lean release.
+
 ## 0.9.1 (2026-12-05)
 
 - Build on Rust 1.95 and later.
