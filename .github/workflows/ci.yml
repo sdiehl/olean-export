@@ -94,7 +94,7 @@ jobs:
           - lean: v4.35.0
             exporter: v4.35.0
           - lean: v4.37.1
-            exporter: cd26dd8
+            exporter: cd26dd8cde59abdaac66874e05bbfd4131d8452b
           - lean: v4.38.0-rc1
             exporter: ""
     steps:
@@ -115,9 +115,8 @@ jobs:
 
       - name: Install Lean
         run: |
-          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:${{ matrix.lean }}
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-          "$HOME/.elan/bin/elan" toolchain install leanprover/lean4:${{ matrix.lean }}
 
       - name: Build lean4export
         if: matrix.exporter != ''

@@ -47,7 +47,7 @@ conform toolchain exporter +modules="Init":
     lib=$(lean +{{toolchain}} --print-libdir)
     tmp=$(mktemp -d)
     for m in {{modules}}; do
-        LEAN_PATH=$lib {{exporter}} $m > $tmp/$m.ref.ndjson
+        ELAN_TOOLCHAIN={{toolchain}} LEAN_PATH=$lib {{exporter}} $m > $tmp/$m.ref.ndjson
         ./target/release/olean-export $m -L $lib -q -o $tmp/$m.ndjson
         ./target/release/olean-export compare $tmp/$m.ndjson $tmp/$m.ref.ndjson
     done
