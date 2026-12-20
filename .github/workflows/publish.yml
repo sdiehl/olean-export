@@ -94,7 +94,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y musl-tools
 
       - name: Build
-        run: cargo build --release --locked --features mimalloc --target ${{ matrix.target }}
+        run: cargo build --release --locked -p olean-export --features mimalloc --target ${{ matrix.target }}
 
       - name: Smoke test
         if: ${{ !startsWith(matrix.target, 'x86_64-apple') }}
