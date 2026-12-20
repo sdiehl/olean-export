@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 (2026-12-21)
 
 - Split the reader into `olean-core`, re-exported here. Both crates live in `crates/`.
 - `Error::Json` and `Error::Postcard` hold a boxed error.

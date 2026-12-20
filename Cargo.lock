@@ -496,7 +496,7 @@ checksum = "bd8e500409e6cd603b03e477c26a6caecdc27ac58979a53e881c75eafc079f44"
 
 [[package]]
 name = "olean-core"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "dashu-int",
  "hashbrown",
@@ -510,7 +510,7 @@ dependencies = [
 
 [[package]]
 name = "olean-export"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "blake3",
  "clap",
@@ -535,7 +535,7 @@ dependencies = [
 
 [[package]]
 name = "olean-ffi"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "olean-core",
  "rayon",
@@ -579,9 +579,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "portable-atomic"
