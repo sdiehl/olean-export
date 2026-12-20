@@ -70,3 +70,11 @@ ext toolchain:
     v={{toolchain}}
     mkdir -p tests/cases/ext/${v##*:v}
     cd tests/cases/ext && lean +$v -o ${v##*:v}/Attrs.olean Attrs.lean
+
+# Decode the extensions of every olean a toolchain ships.
+sweep toolchain:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cargo build -q --release
+    find "$(lean +{{toolchain}} --print-libdir)" -name '*.olean' -print0 |
+        xargs -0 -n 1 -P 8 ./target/release/olean-export extensions > /dev/null

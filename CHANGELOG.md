@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Split the reader into `olean-core`, re-exported here.
+- `Error::Json` and `Error::Postcard` hold a boxed error.
+- `OLEAN_EXPORT_ALLOW_UNKNOWN_LEAN` accepts `1` and `yes`.
+- Add `just sweep`, decode every extension of a toolchain.
+- CI checks Lean nightly and beta daily.
+
 ## 0.10.0 (2026-12-20)
 
 - Read Lean 4.37 and 4.38 oleans (formats 4 and 5).

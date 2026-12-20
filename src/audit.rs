@@ -2,12 +2,14 @@
 //! and closure keys of its statement and of the whole of it.
 
 use crate::{
-    env::{Env, Graph, NameId, Shape},
     error::{corrupt, Error, Result},
     export::Exporter,
     key::{Key, Keys},
-    olean::{is_scalar, Image},
     statement::{at, ranges, trusted},
+};
+use olean_core::{
+    internal::{is_scalar, Image},
+    Env, Graph, NameId, Shape,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde_json::json;

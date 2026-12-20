@@ -1,13 +1,13 @@
 //! The lean4export NDJSON format, 3.1.0 and 3.2.0.
 
 use crate::{
-    env::{Binder, Hints, QuotKind},
     error::{corrupt, Result},
     record::{
         Binding, Counts, Decl, Head, IndCtor, IndFlags, IndRec, IndRule, IndType, Record, Safety,
         Sink,
     },
 };
+use olean_core::{Binder, Hints, QuotKind};
 use rayon::prelude::*;
 use serde::{
     de::{self, MapAccess, Visitor},

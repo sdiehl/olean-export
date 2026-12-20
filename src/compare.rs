@@ -7,12 +7,12 @@
 
 use crate::{
     blean,
-    env::escape,
     error::{corrupt, Result},
     ndjson,
     record::{Decl, Head, IndCtor, IndRec, IndRule, IndType, Record, Sink, Table},
 };
 use hashbrown::{hash_table::Entry, HashTable};
+use olean_core::internal::escape;
 use parking_lot::Mutex;
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
 use std::{cell::Cell, hash::BuildHasher, mem, thread};

@@ -1,0 +1,31 @@
+[package]
+name = "olean-core"
+version.workspace = true
+authors.workspace = true
+categories = ["mathematics", "parser-implementations"]
+documentation = "https://docs.rs/olean-core"
+edition.workspace = true
+keywords.workspace = true
+license.workspace = true
+readme = "README.md"
+repository.workspace = true
+rust-version.workspace = true
+description = "Read Lean 4 .olean files without starting Lean: declarations, raw objects and environment extensions."
+
+[dependencies]
+dashu-int = { version = "=0.6.3", default-features = false }
+hashbrown = "0.17"
+memmap2 = { version = "0.9.11", optional = true }
+parking_lot = "0.13.0"
+rayon = "1.12.0"
+rustc-hash = "2"
+serde = { version = "1.0.229", features = ["derive"] }
+thiserror = "2"
+
+[features]
+default = ["mmap"]
+# Map oleans instead of reading them into memory. Turn off where there is no mmap, such as wasm.
+mmap = ["dep:memmap2"]
+
+[lints]
+workspace = true

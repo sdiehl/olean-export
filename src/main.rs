@@ -56,7 +56,15 @@ struct Cli {
     #[arg(short, long, value_enum, default_value_t = Format::Ndjson)]
     format: Format,
     /// Read oleans from Lean releases this build was not checked against. Verify the result
-    #[arg(long, global = true, env = "OLEAN_EXPORT_ALLOW_UNKNOWN_LEAN")]
+    #[arg(
+        long,
+        global = true,
+        env = "OLEAN_EXPORT_ALLOW_UNKNOWN_LEAN",
+        value_parser = clap::builder::BoolishValueParser::new(),
+        num_args = 0..=1,
+        default_missing_value = "true",
+        require_equals = true
+    )]
     allow_unknown_lean: bool,
     /// No progress bars or summary
     #[arg(short, long)]

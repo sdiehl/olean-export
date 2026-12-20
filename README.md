@@ -69,6 +69,8 @@ for (name, doc) in m.docstrings()? {
 
 `olean-export extensions Hello.olean` prints the same data as JSON. See [docs.rs](https://docs.rs/olean-export) for the rest.
 
+The reader alone, with no command line and half the dependencies, is [`olean-core`](olean-core).
+
 ## BLean
 
 Blean is a new binary format that is more efficient to mmap and read than NDJSON.

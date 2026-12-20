@@ -1,13 +1,14 @@
 use crate::{
-    env::{
-        Binder, Builtins, Const, Ctor, Dep, Depth, Env, Expr, ExprId, Family, Inductive, Kind,
-        LetNode, Level, LevelId, Name, NameId, Rec, Reload, ANON, ZERO,
-    },
     error::{corrupt, Error, Result},
     ndjson::Ndjson,
     record::{
         Binding, Counts, Decl, Head, IndCtor, IndRec, IndRule, IndType, Record, Safety, Sink,
     },
+};
+use olean_core::{
+    internal::{Builtins, Dep, Depth, Family},
+    Binder, Const, Ctor, Env, Expr, ExprId, Inductive, Kind, LetNode, Level, LevelId, Name, NameId,
+    Rec, Reload, ANON, ZERO,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::io::Write;

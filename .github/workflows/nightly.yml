@@ -1,0 +1,62 @@
+name: Lean nightly
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  # these toolchains are newer than SUPPORTED, which is the point
+  OLEAN_EXPORT_ALLOW_UNKNOWN_LEAN: 1
+
+jobs:
+  track:
+    name: Lean ${{ matrix.channel }}
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [nightly, beta]
+    env:
+      TOOLCHAIN: leanprover/lean4:${{ matrix.channel }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.0
+
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install just
+        uses: taiki-e/install-action@v2
+        with:
+          tool: just
+
+      - name: Install Lean
+        run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain "$TOOLCHAIN"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/lean" --version
+
+      - name: Compare with the official exporter
+        run: just conform "$TOOLCHAIN" "$(lean --print-prefix)/bin/leanexport" Init Std Lean
+
+      - name: Decode every extension
+        run: just sweep "$TOOLCHAIN"
+
+      - name: Open an issue
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Lean ${{ matrix.channel }} no longer reads"
+          open=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq length)
+          [ "$open" != 0 ] || gh issue create --title "$title" \
+            --body "$(lean --version) failed in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

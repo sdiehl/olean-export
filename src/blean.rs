@@ -9,7 +9,7 @@
 //! with [`IndFlags::bits`]. Otherwise the two versions agree.
 
 use crate::{
-    error::{corrupt, Result},
+    error::{blean, corrupt, Result},
     info::{Info, Tracker},
     record::{Counts, Decl, IndFlags, IndType, Record, Sink, Table},
 };
@@ -72,9 +72,9 @@ impl<W: Write> Sink for Blean<W> {
                 .write_all(if self.v2 { &MAGIC_V2 } else { &MAGIC })?;
             self.started = true;
         }
-        let mut buf = postcard::to_extend(r, mem::take(&mut self.buf))?;
+        let mut buf = postcard::to_extend(r, mem::take(&mut self.buf)).map_err(blean)?;
         if let Some(info) = self.info.observe(r)? {
-            buf = postcard::to_extend(&info, buf)?;
+            buf = postcard::to_extend(&info, buf).map_err(blean)?;
         }
         if let Record::Decl(Decl::Inductive { types, .. }) = r {
             if self.v2 {
@@ -112,7 +112,7 @@ pub fn counts(bytes: &[u8]) -> Result<Counts> {
         .filter(|_| sniff(bytes))
         .map(|at| &bytes[at..])
         .ok_or_else(|| corrupt("not a blean file"))?;
-    Ok(postcard::from_bytes(tail)?)
+    postcard::from_bytes(tail).map_err(blean)
 }
 
 /// The records of a complete blean file with each expression's info.
@@ -148,7 +148,7 @@ pub struct Entries<'b> {
 
 impl<'b> Entries<'b> {
     fn step(&mut self) -> Result<(Record<'b>, Option<Info>)> {
-        let (mut r, rest) = postcard::take_from_bytes::<Record<'b>>(self.rest)?;
+        let (mut r, rest) = postcard::take_from_bytes::<Record<'b>>(self.rest).map_err(blean)?;
         self.rest = rest;
         if let (true, Record::Decl(Decl::Inductive { types, .. })) = (self.v2, &mut r) {
             let (bytes, rest) = self
@@ -173,7 +173,7 @@ impl<'b> Entries<'b> {
         }
         self.next.assign(&r);
         let info = if r.table() == Some(Table::Exprs) {
-            let (info, rest) = postcard::take_from_bytes::<Info>(self.rest)?;
+            let (info, rest) = postcard::take_from_bytes::<Info>(self.rest).map_err(blean)?;
             self.rest = rest;
             Some(info)
         } else {

@@ -8,13 +8,13 @@
 //! tag checked, so a wrong guess is an error and never undefined behaviour.
 //!
 //! ```no_run
-//! use olean_export::Module;
+//! use olean_core::Module;
 //!
 //! let m = Module::open("Init/Prelude.olean".as_ref())?;
 //! for (name, entries) in m.extensions()? {
 //!     println!("{name}: {} entries", entries.len()?);
 //! }
-//! # Ok::<(), olean_export::Error>(())
+//! # Ok::<(), olean_core::Error>(())
 //! ```
 
 use crate::{

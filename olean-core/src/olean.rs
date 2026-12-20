@@ -114,10 +114,10 @@ pub(crate) struct Part {
 /// One module's compacted regions. Objects are addressed by the absolute pointers the
 /// compactor wrote, and the parts of a `module` file share one address space.
 #[derive(Debug)]
-pub(crate) struct Image {
+pub struct Image {
     pub(crate) parts: Vec<Part>,
     pub(crate) header: Header,
-    pub(crate) root: u64,
+    pub root: u64,
     /// The root of the first part, which lists what the module exports.
     pub(crate) public: u64,
 }
@@ -178,7 +178,7 @@ impl Image {
     }
 
     /// [`Image::open_module`] as [`Image::peek`] maps.
-    pub(crate) fn peek_module(path: &Path) -> Result<Self> {
+    pub fn peek_module(path: &Path) -> Result<Self> {
         Self::module_as(path, false)
     }
 
@@ -296,7 +296,7 @@ impl Image {
         self.u8(o + 7)
     }
 
-    pub(crate) fn field(&self, o: u64, i: u64) -> Result<u64> {
+    pub fn field(&self, o: u64, i: u64) -> Result<u64> {
         self.u64(o + 8 + 8 * i)
     }
 
@@ -340,7 +340,7 @@ impl Image {
     }
 
     /// The size in bytes of the object at `o`, calling `f` on each object it points to.
-    pub(crate) fn children(&self, o: u64, mut f: impl FnMut(u64)) -> Result<u64> {
+    pub fn children(&self, o: u64, mut f: impl FnMut(u64)) -> Result<u64> {
         let mut each = |from: u64, n: u64| -> Result<()> {
             for i in 0..n {
                 let c = self.u64(from + 8 * i)?;
@@ -408,7 +408,7 @@ impl Image {
     }
 
     /// Whether `o` is a `Name.str`, as far as its shape tells.
-    pub(crate) fn is_name_str(&self, o: u64) -> Result<bool> {
+    pub fn is_name_str(&self, o: u64) -> Result<bool> {
         Ok(!is_scalar(o)
             && self.tag(o)? == 1
             && self.u8(o + 6)? == 2
@@ -416,7 +416,7 @@ impl Image {
             && self.tag(self.field(o, 1)?)? == STRING)
     }
 
-    pub(crate) fn array(&self, o: u64) -> Result<Vec<u64>> {
+    pub fn array(&self, o: u64) -> Result<Vec<u64>> {
         self.expect(o, ARRAY, "an array")?;
         (0..self.u64(o + 8)?)
             .map(|i| self.u64(o + 24 + 8 * i))
@@ -471,11 +471,12 @@ impl Image {
     }
 }
 
-pub(crate) const fn is_scalar(o: u64) -> bool {
+#[must_use]
+pub const fn is_scalar(o: u64) -> bool {
     o & 1 == 1
 }
 
-pub(crate) fn small_nat(o: u64) -> Result<u64> {
+pub fn small_nat(o: u64) -> Result<u64> {
     if is_scalar(o) {
         Ok(o >> 1)
     } else {

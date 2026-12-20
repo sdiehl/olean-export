@@ -495,6 +495,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bd8e500409e6cd603b03e477c26a6caecdc27ac58979a53e881c75eafc079f44"
 
 [[package]]
+name = "olean-core"
+version = "0.10.0"
+dependencies = [
+ "dashu-int",
+ "hashbrown",
+ "memmap2",
+ "parking_lot",
+ "rayon",
+ "rustc-hash",
+ "serde",
+ "thiserror",
+]
+
+[[package]]
 name = "olean-export"
 version = "0.10.0"
 dependencies = [
@@ -508,6 +522,7 @@ dependencies = [
  "libc",
  "memmap2",
  "mimalloc",
+ "olean-core",
  "parking_lot",
  "postcard",
  "rayon",
@@ -515,7 +530,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror",
  "xxhash-rust",
 ]
 

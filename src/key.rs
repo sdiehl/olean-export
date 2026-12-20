@@ -6,10 +6,10 @@
 //! not depend on id numbering, record order or which file a unit came from.
 
 use crate::{
-    env::Hints,
     error::{corrupt, Result},
     record::{Decl, Head, Record, Safety, Sink, Table},
 };
+use olean_core::Hints;
 use rustc_hash::FxHashMap;
 
 pub type Key = [u8; 32];

@@ -3,8 +3,8 @@ use super::{
     reload::Live,
     table::Tables,
     term::{
-        Binder, Body, Const, Ctor, Defn, Expr, ExprId, Hints, Id, Inductive, Kind, LetNode, Level,
-        LevelId, Name, NameId, QuotKind, Rec, Rule, Theorem, Univs, ANON, ZERO,
+        Binder, Body, Const, Ctor, Defn, Expr, ExprId, Hints, Id, IndFlags, Inductive, Kind,
+        LetNode, Level, LevelId, Name, NameId, QuotKind, Rec, Rule, Theorem, Univs, ANON, ZERO,
     },
     Env,
 };
@@ -15,7 +15,6 @@ use crate::{
         is_scalar, small_nat, Header, Image, Safety, AXIOM, CTOR, DEFN, INDUCT, OPAQUE, QUOT, REC,
         THM,
     },
-    record::IndFlags,
 };
 use rayon::prelude::*;
 use rustc_hash::FxHashMap;
@@ -95,12 +94,12 @@ impl Image {
             .collect()
     }
 
-    pub(crate) fn str_name(&self, o: u64) -> Result<String> {
+    pub fn str_name(&self, o: u64) -> Result<String> {
         self.join_name(o, false)
     }
 
     /// The name at `o` as [`Env::display`] writes it.
-    pub(crate) fn display_name(&self, o: u64) -> Result<String> {
+    pub fn display_name(&self, o: u64) -> Result<String> {
         self.join_name(o, true)
     }
 

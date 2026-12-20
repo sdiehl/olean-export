@@ -2,11 +2,12 @@
 
 use crate::{
     blean::{self, Blean},
-    error::{corrupt, Result},
+    error::{corrupt, json, Result},
     ndjson::{self, Ndjson},
     record::{Counts, Record, Sink, Table},
-    Env, Exporter,
+    Exporter,
 };
+use olean_core::Env;
 use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde_json::Value;
@@ -28,12 +29,12 @@ pub fn meta(bytes: &[u8]) -> Result<Value> {
         }
     } else {
         let line = bytes.split(|&b| b == b'\n').next().unwrap_or_default();
-        let v: Value = serde_json::from_slice(line)?;
+        let v: Value = serde_json::from_slice(line).map_err(json)?;
         v.get("meta")
             .ok_or_else(|| corrupt("export does not start with meta"))?
             .to_string()
     };
-    Ok(serde_json::from_str(&json)?)
+    serde_json::from_str(&json).map_err(crate::error::json)
 }
 
 /// A per-module file's `meta`.

@@ -9,10 +9,10 @@ pub use graph::{Graph, Node, Refs, Shape};
 pub use reload::Reload;
 pub use table::{Exprs, Table};
 pub use term::{
-    Binder, Body, Const, Ctor, Defn, Expr, ExprId, Hints, Id, Inductive, Kind, LetNode, Level,
-    LevelId, Name, NameId, QuotKind, Rec, Rule, Theorem, Univs, UnivsId, ANON, ZERO,
+    Binder, Body, Const, Ctor, Defn, Expr, ExprId, Hints, Id, IndFlags, Inductive, Kind, LetNode,
+    Level, LevelId, Name, NameId, QuotKind, Rec, Rule, Theorem, Univs, UnivsId, ANON, ZERO,
 };
-pub(crate) use walk::{Builtins, Dep, Depth, Family};
+pub use walk::{Builtins, Dep, Depth, Family};
 
 use self::{
     decode::{decode_all, Module},
@@ -54,7 +54,8 @@ pub struct Env {
     pub skipped: usize,
     /// Where each module's constants end in `order`.
     ends: Vec<usize>,
-    pub(crate) lineage: u64,
+    #[doc(hidden)]
+    pub lineage: u64,
     live: Option<Box<Live>>,
 }
 
@@ -72,7 +73,8 @@ const KEYWORDS: &[&str] = &[
 /// A name component in `«»` unless Lean would read it back as itself unescaped. Lean has no
 /// way to write a `»` in a name, so `»` and `\` are written after a `\`, which no name Lean
 /// can print contains.
-pub(crate) fn escape(s: &str) -> Cow<'_, str> {
+#[must_use]
+pub fn escape(s: &str) -> Cow<'_, str> {
     let letter = |c: char| {
         let u = u32::from(c);
         c.is_ascii_alphabetic()
@@ -314,7 +316,9 @@ impl Env {
     }
 
     /// `n` with its components joined as they are, as `declRangeExt` keys it.
-    pub(crate) fn dotted(&self, n: NameId) -> String {
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dotted(&self, n: NameId) -> String {
         self.names.join(n, false)
     }
 
@@ -326,7 +330,9 @@ impl Env {
 
 impl Table<Name> {
     /// The id of a dotted name as [`Env::display`] writes it, if it was interned.
-    pub(crate) fn find(&self, dotted: &str) -> Option<NameId> {
+    #[doc(hidden)]
+    #[must_use]
+    pub fn find(&self, dotted: &str) -> Option<NameId> {
         let (mut pre, mut rest) = (ANON, dotted);
         loop {
             let (n, tail) = if let Some(r) = rest.strip_prefix('«') {

@@ -1,10 +1,22 @@
-[package]
-name = "olean-export"
+[workspace]
+members = ["olean-core"]
+
+[workspace.package]
 version = "0.10.0"
 authors = ["Stephen Diehl <stephen.m.diehl@gmail.com>"]
+edition = "2021"
+keywords = ["lean", "lean4", "olean", "theorem-prover", "kernel"]
+license = "MIT"
+repository = "https://github.com/sdiehl/olean-export"
+rust-version = "1.95"
+
+[package]
+name = "olean-export"
+version.workspace = true
+authors.workspace = true
 categories = ["mathematics", "parser-implementations", "command-line-utilities"]
 documentation = "https://docs.rs/olean-export"
-edition = "2021"
+edition.workspace = true
 include = [
   "src/**/*",
   "examples/demo.rs",
@@ -17,11 +29,11 @@ include = [
   "LICENSE",
   "Cargo.toml",
 ]
-keywords = ["lean", "lean4", "olean", "theorem-prover", "kernel"]
-license = "MIT"
+keywords.workspace = true
+license.workspace = true
 readme = "README.md"
-repository = "https://github.com/sdiehl/olean-export"
-rust-version = "1.95"
+repository.workspace = true
+rust-version.workspace = true
 description = "Optimized library for reading Lean .olean files directly emitting lean4export-compatible NDJSON for external kernel checkers."
 
 [dependencies]
@@ -33,13 +45,13 @@ indicatif = "0.18.6"
 itoa = "1.0.18"
 memmap2 = { version = "0.9.11", optional = true }
 mimalloc = { version = "0.1.52", optional = true }
+olean-core = { version = "0.10.0", path = "olean-core", default-features = false }
 parking_lot = "0.13.0"
 postcard = { version = "1.2.0", default-features = false, features = ["use-std"] }
 rayon = "1.12.0"
 rustc-hash = "2"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.151", features = ["raw_value"] }
-thiserror = "2"
 xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
 
 [target.'cfg(unix)'.dependencies]
@@ -48,7 +60,7 @@ libc = "0.2"
 [features]
 default = ["mmap"]
 # Map oleans instead of reading them into memory. Turn off where there is no mmap, such as wasm.
-mmap = ["dep:memmap2"]
+mmap = ["olean-core/mmap", "dep:memmap2"]
 mimalloc = ["dep:mimalloc"]
 
 [[bin]]
@@ -64,19 +76,22 @@ path = "examples/objects.rs"
 name = "demo"
 path = "examples/demo.rs"
 
-[lints.rust]
+[workspace.lints.rust]
 unsafe_code = "deny"
 missing_debug_implementations = "warn"
 unreachable_pub = "warn"
 rust_2018_idioms = { level = "warn", priority = -1 }
 
-[lints.clippy]
+[workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 nursery = { level = "warn", priority = -1 }
 cargo = { level = "warn", priority = -1 }
 # postcard lists two optional embedded-io versions that are never built
 multiple_crate_versions = "allow"
+
+[lints]
+workspace = true
 
 [dev-dependencies]
 insta = { version = "1.41", features = ["glob"] }

@@ -6,13 +6,13 @@
 //! and are checked against the toolchains in [`crate::SUPPORTED`].
 //!
 //! ```no_run
-//! use olean_export::Module;
+//! use olean_core::Module;
 //!
 //! let m = Module::open("Init/Core.olean".as_ref())?;
 //! for (name, doc) in m.docstrings()? {
 //!     println!("{name}: {doc}");
 //! }
-//! # Ok::<(), olean_export::Error>(())
+//! # Ok::<(), olean_core::Error>(())
 //! ```
 
 use crate::{

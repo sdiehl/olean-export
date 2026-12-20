@@ -9,15 +9,16 @@ use std::{mem, path::PathBuf};
 /// Constants the kernel relies on without a term naming them: `Nat` for numeric literals,
 /// what string and byte array literals unfold to, and `Eq` with the quotient constants.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Builtins {
+pub struct Builtins {
     nat: Option<NameId>,
     strs: [Option<NameId>; 5],
     bytes: [Option<NameId>; 2],
-    pub(crate) quot: [Option<NameId>; 5],
+    pub quot: [Option<NameId>; 5],
 }
 
 impl Builtins {
-    pub(crate) fn find(env: &Env) -> Self {
+    #[must_use]
+    pub fn find(env: &Env) -> Self {
         let find = |s| env.find_name(s);
         let mut strs = [
             "Char.ofNat",
@@ -41,16 +42,16 @@ impl Builtins {
 
 /// How much of a constant a walk follows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Depth {
+pub enum Depth {
     /// Everything, proofs included.
     Full,
-    /// Theorems as axioms over their types, as [`crate::Exporter::statements`] writes them.
+    /// Theorems as axioms over their types, as `Exporter::statements` writes them.
     Statements,
 }
 
 /// Something a constant or term mentions.
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum Dep {
+pub enum Dep {
     Expr(ExprId),
     Const(NameId),
     /// Declared together with the constant, in one inductive or quotient block.
@@ -62,10 +63,11 @@ pub(crate) enum Dep {
 }
 
 /// An inductive block: its types, their constructors, and the recursors.
-pub(crate) struct Family<'e> {
-    pub(crate) types: Vec<(&'e Const, &'e Inductive)>,
-    pub(crate) ctors: Vec<(&'e Const, &'e Ctor)>,
-    pub(crate) recs: Vec<(&'e Const, &'e Rec)>,
+#[derive(Debug)]
+pub struct Family<'e> {
+    pub types: Vec<(&'e Const, &'e Inductive)>,
+    pub ctors: Vec<(&'e Const, &'e Ctor)>,
+    pub recs: Vec<(&'e Const, &'e Rec)>,
 }
 
 impl<'e> Family<'e> {
@@ -160,7 +162,7 @@ impl Env {
     }
 
     /// Load like [`Env::load_with`], leaving every theorem value undecoded, for
-    /// [`Env::statement`] and [`crate::Exporter::statements`].
+    /// [`Env::statement`] and `Exporter::statements`.
     pub fn load_statements(
         search: &[PathBuf],
         roots: &[&str],
@@ -173,7 +175,7 @@ impl Env {
     /// What the statements of `consts` rest on, with the index of each one's module, in
     /// load order: everything their types mention, and through it the values of
     /// definitions and whole inductive families, but no proof. A theorem reached inside a
-    /// definition is taken as stated, as [`crate::Exporter::statements`] writes it.
+    /// definition is taken as stated, as `Exporter::statements` writes it.
     pub fn statement(&self, consts: &[NameId]) -> Result<Vec<(usize, NameId)>> {
         self.closure(consts, Depth::Statements)
     }
@@ -244,7 +246,8 @@ impl Env {
     }
 
     /// The immediate subterms of `e` and the constants it names or its literals need.
-    pub(crate) fn children(&self, e: ExprId, b: &Builtins, mut f: impl FnMut(Dep)) {
+    #[doc(hidden)]
+    pub fn children(&self, e: ExprId, b: &Builtins, mut f: impl FnMut(Dep)) {
         match &self.exprs[e] {
             Expr::Const(n, _) => f(Dep::Const(*n)),
             Expr::App(x, y) | Expr::Lam(_, x, y, _) | Expr::Pi(_, x, y, _) => {
@@ -270,7 +273,8 @@ impl Env {
 
     /// What declaring `k` mentions at `depth`, in the order lean4export visits it. A
     /// constructor or recursor leads to its inductive, which declares the whole block.
-    pub(crate) fn mentions(
+    #[doc(hidden)]
+    pub fn mentions(
         &self,
         k: &Const,
         depth: Depth,
@@ -308,7 +312,8 @@ impl Env {
     }
 
     /// The mutual block of `base`: its types, their constructors and their recursors.
-    pub(crate) fn family<'e>(&'e self, base: &Const, ind: &'e Inductive) -> Result<Family<'e>> {
+    #[doc(hidden)]
+    pub fn family<'e>(&'e self, base: &Const, ind: &'e Inductive) -> Result<Family<'e>> {
         let types = ind
             .all
             .iter()
@@ -345,7 +350,8 @@ impl Env {
     }
 
     /// The constant `n` as the kind `pick` selects, `what` naming it in the error.
-    pub(crate) fn lookup<'e, T>(
+    #[doc(hidden)]
+    pub fn lookup<'e, T>(
         &'e self,
         n: NameId,
         what: &str,

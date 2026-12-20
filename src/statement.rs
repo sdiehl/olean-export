@@ -6,13 +6,10 @@
 //! they are renamed apart from each other and from the first component of every constant,
 //! and no name reads as something it is not.
 
-use crate::{
-    env::{
-        escape, resolve, Binder, Env, Expr, ExprId, Hints, Kind, LetNode, Level, LevelId, Name,
-        NameId, ANON,
-    },
-    error::Result,
-    olean::{small_nat, Image},
+use crate::error::Result;
+use olean_core::{
+    internal::{escape, small_nat, Image},
+    resolve, Binder, Env, Expr, ExprId, Hints, Kind, LetNode, Level, LevelId, Name, NameId, ANON,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::{
