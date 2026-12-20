@@ -66,6 +66,35 @@ jobs:
       - name: Check statement cones with a kernel
         run: just kernel
 
+  python:
+    name: Python
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.0
+
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - uses: astral-sh/setup-uv@v10.2.0
+
+      - name: Install just
+        uses: taiki-e/install-action@v2
+        with:
+          tool: just
+
+      - name: Check formatting and lints
+        run: |
+          uvx ruff format --check python setup.py
+          uvx ruff check python setup.py
+
+      - name: Run tests
+        run: just py
+
   msrv:
     name: Rust 1.95
     runs-on: ubuntu-26.04

@@ -71,6 +71,25 @@ for (name, doc) in m.docstrings()? {
 
 The reader alone, with no command line and half the dependencies, is [`olean-core`](crates/olean-core).
 
+## Python
+
+The [`olean`](docs/PYTHON.md) package reads a library into Arrow tables of declarations and dependencies, for pandas, Polars or DuckDB.
+
+It is meant for building datasets from Lean libraries: statement and proof corpora for training and evaluating models, premise selection pairs, retrieval indexes for autoformalization pipelines. A whole library loads in seconds, with no Lean process and no metaprogramming.
+
+```sh
+uv add git+https://github.com/sdiehl/olean-export
+```
+
+```python
+import olean
+
+lib = olean.load("Mathlib", project="~/mathlib4")
+decls = lib.declarations().to_polars()
+edges = lib.dependencies().to_polars()
+print(lib["Nat.add_comm"].type)
+```
+
 ## BLean
 
 Blean is a new binary format that is more efficient to mmap and read than NDJSON.

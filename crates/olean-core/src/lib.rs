@@ -5,6 +5,7 @@
 //! - [`Module`] opens one olean: its [`extension`] data (docstrings, source ranges,
 //!   attributes, structures) and every other object it holds, as a checked [`Obj`].
 //! - [`Summary`] is the header, imports and constant list alone.
+//! - [`Printer`] writes terms as text, exactly or for reading.
 //!
 //! A file is refused unless its Lean version is in [`SUPPORTED`] or [`allow_unknown_lean`]
 //! is on. Malformed input is an [`Error`], never a panic or undefined behaviour, with one
@@ -30,6 +31,7 @@ pub mod extension;
 mod inspect;
 pub mod object;
 mod olean;
+mod print;
 
 pub use env::{
     resolve, search_path, Binder, Body, Const, Ctor, Defn, Env, Expr, ExprId, Exprs, Graph, Hints,
@@ -41,6 +43,7 @@ pub use extension::Extensions;
 pub use inspect::{Decl, Import, Section, Summary};
 pub use object::{Module, Obj};
 pub use olean::{allow_unknown_lean, allows_unknown_lean, Header, FORMATS, SUPPORTED};
+pub use print::{Names, Printer};
 
 /// What `olean-export` needs beyond the public API. Not covered by semver.
 #[doc(hidden)]

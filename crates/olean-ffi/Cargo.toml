@@ -1,0 +1,23 @@
+[package]
+name = "olean-ffi"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+rust-version.workspace = true
+description = "C ABI over olean-core, the native half of the olean Python package."
+
+[lib]
+name = "olean"
+crate-type = ["cdylib"]
+
+[dependencies]
+olean-core = { version = "0.10.0", path = "../olean-core" }
+rayon = "1.12.0"
+rustc-hash = "2"
+serde_json = "1.0.151"
+
+[lints]
+workspace = true

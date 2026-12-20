@@ -7,6 +7,12 @@
 - `OLEAN_EXPORT_ALLOW_UNKNOWN_LEAN` accepts `1` and `yes`.
 - Add `just sweep`, decode every extension of a toolchain.
 - CI checks Lean nightly and beta daily.
+- Add `Printer` and `Names` to `olean-core`, the statement printer.
+- Add `Printer::pretty`, terms without implicit arguments and universes.
+- Add `Exprs::id`, a term id from its index.
+- Add the `olean` Python package, see `docs/PYTHON.md`.
+- Add `olean-ffi`, the C API behind it, and `include/olean.h`.
+- Add `just hello` and `just py`.
 
 ## 0.10.0 (2026-12-20)
 

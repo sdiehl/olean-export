@@ -44,3 +44,24 @@ repos:
         language: system
         types: [rust]
         pass_filenames: false
+
+      - id: ruff-format
+        name: ruff format
+        entry: uvx ruff format --check python setup.py
+        language: system
+        types: [python]
+        pass_filenames: false
+
+      - id: ruff
+        name: ruff check
+        entry: uvx ruff check python setup.py
+        language: system
+        types: [python]
+        pass_filenames: false
+
+      - id: python-test
+        name: python tests
+        entry: just py
+        language: system
+        files: ^(python|crates/olean-(core|ffi))/
+        pass_filenames: false

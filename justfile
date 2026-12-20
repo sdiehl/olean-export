@@ -87,3 +87,9 @@ hello:
     lean -o build/Hello.olean Hello.lean
     LEAN_PATH=build:$(lean --print-libdir) cargo run -q --release -- Hello -c double_two -o build/hello.ndjson
     head -3 build/hello.ndjson
+
+# Build the shared library and run the Python tests against it, with the Arrow consumers installed.
+py:
+    cargo build -q --release -p olean-ffi
+    PYTHONPATH=python uv run -q --no-project --with pyarrow --with polars --with pandas \
+        python -m unittest discover -s python/tests

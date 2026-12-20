@@ -1,3 +1,11 @@
 /target
 .DS_Store
 crates/olean-export/examples/build/
+__pycache__/
+*.egg-info/
+/build/
+/dist/
+/wheelhouse/
+python/olean/*.so
+python/olean/*.pyd
+.venv/

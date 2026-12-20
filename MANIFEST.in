@@ -1,0 +1,7 @@
+include Cargo.toml Cargo.lock rust-toolchain.toml LICENSE README.md docs/PYTHON.md include/olean.h
+recursive-include crates Cargo.toml LICENSE README.md
+recursive-include crates/olean-core/src *.rs
+recursive-include crates/olean-export/src *.rs
+recursive-include crates/olean-export/examples *.rs
+recursive-include crates/olean-ffi/src *.rs
+recursive-include python/tests *.py

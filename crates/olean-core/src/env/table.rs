@@ -300,6 +300,13 @@ impl Exprs {
     pub const fn bound(&self) -> usize {
         self.0.len() * CHUNK
     }
+
+    /// The id whose [`Id::index`] is `index`, if a term has it.
+    #[must_use]
+    pub fn id(&self, index: usize) -> Option<ExprId> {
+        self.0.get(index / CHUNK)?.get(index % CHUNK)?;
+        u32::try_from(index).ok().map(Id::new)
+    }
 }
 
 impl Index<ExprId> for Exprs {
