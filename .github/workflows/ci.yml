@@ -91,6 +91,7 @@ jobs:
         run: |
           uvx ruff format --check python setup.py
           uvx ruff check python setup.py
+          uvx mypy
 
       - name: Run tests
         run: just py

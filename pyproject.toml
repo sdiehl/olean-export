@@ -23,6 +23,13 @@ Repository = "https://github.com/sdiehl/olean-export"
 select = ["E", "F", "I", "B", "UP"]
 ignore = ["E501"]
 
+[tool.mypy]
+files = ["python/olean"]
+
+[[tool.mypy.overrides]]
+module = ["pyarrow", "pyarrow.*", "polars", "pandas"]
+ignore_missing_imports = true
+
 [tool.cibuildwheel]
 build = "cp311-*"
 skip = "*-musllinux_*"

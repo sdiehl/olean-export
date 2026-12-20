@@ -59,6 +59,13 @@ repos:
         types: [python]
         pass_filenames: false
 
+      - id: mypy
+        name: mypy
+        entry: uvx mypy
+        language: system
+        types: [python]
+        pass_filenames: false
+
       - id: python-test
         name: python tests
         entry: just py
