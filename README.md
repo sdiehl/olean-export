@@ -218,6 +218,8 @@ Peak memory:
 
 Mathlib is on Lean 4.35.0 (712,205 declarations, identical under `compare`), and the theorem is `Fin.insertNth_apply_succAbove`.
 
+The [Python package](docs/PYTHON.md#performance) loads the same Mathlib into declaration and dependency tables (793,000 and 21 million rows) in 15s, with a 4 GB peak.
+
 ## License
 
 MIT Licensed. Copyright 2026 Stephen Diehl. See [LICENSE](LICENSE) for details.

@@ -232,17 +232,17 @@ lib.dependencies().write_parquet("dependencies.parquet")
 
 ## Performance
 
-Measured on a laptop, with the Lean 4.38 compiler library (`Lean`, 232,000 declarations in 2,700 modules) as the large case:
+Measured on a laptop, with the Lean 4.38 compiler library (`Lean`, 232,000 declarations in 2,700 modules) and Mathlib on Lean 4.35 (793,000 declarations in 11,000 modules) as the large cases:
 
-| Step                                                    | `Init`      | `Lean`      |
-| ------------------------------------------------------- | ----------- | ----------- |
-| `olean.load`                                            | 0.6 s       | 1.6 s       |
-| `declarations()`                                        | 0.2 s       |             |
-| `declarations(exact=True, values=True, max_chars=2000)` |             | 1.5 s       |
-| `dependencies()`                                        | 0.1 s       | 0.2 s       |
-| `to_polars()`, `to_arrow()`                             | under 10 ms | under 10 ms |
+| Step                                                    | `Init`      | `Lean`      | `Mathlib` |
+| ------------------------------------------------------- | ----------- | ----------- | --------- |
+| `olean.load`                                            | 0.6 s       | 1.6 s       | 9 s       |
+| `declarations()`                                        | 0.2 s       |             | 3.2 s     |
+| `declarations(exact=True, values=True, max_chars=2000)` |             | 1.5 s       | 8.6 s     |
+| `dependencies()`                                        | 0.1 s       | 0.2 s       | 1.8 s     |
+| `to_polars()`, `to_arrow()`                             | under 10 ms | under 10 ms | 0.2 s     |
 
-`dependencies()` is 1.3 million rows for `Init` and 4 million for `Lean`. Loading and tabulating use every core. A loaded library holds all of its terms in memory, about 1 GB for `Lean`, and is freed when the `Library` object goes away. Tables keep their own memory, so a data frame made from one stays valid after the table and the library are gone.
+`dependencies()` is 1.3 million rows for `Init`, 4 million for `Lean` and 21 million for Mathlib. Loading and tabulating use every core. A loaded library holds all of its terms in memory, about 1 GB for `Lean` and 3 GB for Mathlib, and is freed when the `Library` object goes away. Mathlib with both tables peaks at 4 GB, and at 5.4 GB with exact statements and values. Tables keep their own memory, so a data frame made from one stays valid after the table and the library are gone. The Mathlib declarations table is 314 MB in Polars and 39 MB as Parquet.
 
 ## Threads
 
