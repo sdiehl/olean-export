@@ -1,5 +1,6 @@
 [workspace]
-members = ["olean-core"]
+members = ["crates/*"]
+resolver = "2"
 
 [workspace.package]
 version = "0.10.0"
@@ -9,72 +10,6 @@ keywords = ["lean", "lean4", "olean", "theorem-prover", "kernel"]
 license = "MIT"
 repository = "https://github.com/sdiehl/olean-export"
 rust-version = "1.95"
-
-[package]
-name = "olean-export"
-version.workspace = true
-authors.workspace = true
-categories = ["mathematics", "parser-implementations", "command-line-utilities"]
-documentation = "https://docs.rs/olean-export"
-edition.workspace = true
-include = [
-  "src/**/*",
-  "examples/demo.rs",
-  "examples/objects.rs",
-  "examples/Hello.lean",
-  "examples/Makefile",
-  "tests/**/*",
-  "README.md",
-  "CHANGELOG.md",
-  "LICENSE",
-  "Cargo.toml",
-]
-keywords.workspace = true
-license.workspace = true
-readme = "README.md"
-repository.workspace = true
-rust-version.workspace = true
-description = "Optimized library for reading Lean .olean files directly emitting lean4export-compatible NDJSON for external kernel checkers."
-
-[dependencies]
-blake3 = "1.8.7"
-clap = { version = "4.6.10", features = ["derive", "env"] }
-dashu-int = { version = "=0.6.3", default-features = false }
-hashbrown = "0.17"
-indicatif = "0.18.6"
-itoa = "1.0.18"
-memmap2 = { version = "0.9.11", optional = true }
-mimalloc = { version = "0.1.52", optional = true }
-olean-core = { version = "0.10.0", path = "olean-core", default-features = false }
-parking_lot = "0.13.0"
-postcard = { version = "1.2.0", default-features = false, features = ["use-std"] }
-rayon = "1.12.0"
-rustc-hash = "2"
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = { version = "1.0.151", features = ["raw_value"] }
-xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
-
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"
-
-[features]
-default = ["mmap"]
-# Map oleans instead of reading them into memory. Turn off where there is no mmap, such as wasm.
-mmap = ["olean-core/mmap", "dep:memmap2"]
-mimalloc = ["dep:mimalloc"]
-
-[[bin]]
-name = "olean-export"
-path = "src/main.rs"
-required-features = ["mmap"]
-
-[[example]]
-name = "objects"
-path = "examples/objects.rs"
-
-[[example]]
-name = "demo"
-path = "examples/demo.rs"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
@@ -89,18 +24,6 @@ nursery = { level = "warn", priority = -1 }
 cargo = { level = "warn", priority = -1 }
 # postcard lists two optional embedded-io versions that are never built
 multiple_crate_versions = "allow"
-
-[lints]
-workspace = true
-
-[dev-dependencies]
-insta = { version = "1.41", features = ["glob"] }
-tempfile = "3.27.0"
-
-[package.metadata.binstall]
-pkg-url = "{ repo }/releases/download/v{ version }/{ name }-v{ version }-{ target }.tar.gz"
-bin-dir = "{ name }-v{ version }-{ target }/{ bin }{ binary-ext }"
-pkg-fmt = "tgz"
 
 [profile.release]
 lto = "fat"

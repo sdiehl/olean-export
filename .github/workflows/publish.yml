@@ -28,7 +28,7 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           grep -q "^version = \"$version\"" Cargo.toml || { echo "tag $GITHUB_REF_NAME does not match Cargo.toml"; exit 1; }
-          grep -q "^olean-core = { version = \"$version\"" Cargo.toml || { echo "olean-core dependency is not $version"; exit 1; }
+          grep -q "^olean-core = { version = \"$version\"" crates/olean-export/Cargo.toml || { echo "olean-core dependency is not $version"; exit 1; }
           awk -v v="$version" '$0 ~ "^## " v "( |$)" {f=1; next} /^## /{f=0} f' CHANGELOG.md > notes.md
           grep -q . notes.md || { echo "CHANGELOG.md has no section for $version"; exit 1; }
 

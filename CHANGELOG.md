@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Split the reader into `olean-core`, re-exported here.
+- Split the reader into `olean-core`, re-exported here. Both crates live in `crates/`.
 - `Error::Json` and `Error::Postcard` hold a boxed error.
 - `OLEAN_EXPORT_ALLOW_UNKNOWN_LEAN` accepts `1` and `yes`.
 - Add `just sweep`, decode every extension of a toolchain.

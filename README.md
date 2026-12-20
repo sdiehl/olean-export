@@ -29,7 +29,7 @@ Releases also ship prebuilt binaries for Linux (x86_64, arm64, static musl) and 
 
 ## Example
 
-[`examples/Hello.lean`](examples/Hello.lean) is compiled to an olean with plain `lean`:
+[`examples/Hello.lean`](crates/olean-export/examples/Hello.lean) is compiled to an olean with plain `lean`:
 
 ```lean
 def double (n : Nat) : Nat := n + n
@@ -69,7 +69,7 @@ for (name, doc) in m.docstrings()? {
 
 `olean-export extensions Hello.olean` prints the same data as JSON. See [docs.rs](https://docs.rs/olean-export) for the rest.
 
-The reader alone, with no command line and half the dependencies, is [`olean-core`](olean-core).
+The reader alone, with no command line and half the dependencies, is [`olean-core`](crates/olean-core).
 
 ## BLean
 
@@ -135,9 +135,9 @@ olean-export join -m Std.Data.HashMap.Lemmas out/ -o view.ndjson
 `inspect` summarizes an olean's imports, constants and bytes per section. `-c` lists every constant.
 
 ```bash
-$ olean-export inspect tests/cases/build/Top.olean
+$ olean-export inspect crates/olean-export/tests/cases/build/Top.olean
 Lean 4.35.0-rc3 (470d5ce1400764999581fd26d5d72b00d990b0f4), gmp
-    39.64 KiB  tests/cases/build/Top.olean
+    39.64 KiB  crates/olean-export/tests/cases/build/Top.olean
 
 imports (1)
   Base
@@ -165,7 +165,7 @@ $ olean-export compare want.ndjson got.blean
 `--statements` separates statement changes from proof-only changes. It matches renamed declarations by statement, and `-c NAME` checks whether a theorem's statement cone was kept exactly. To check a toolchain bump, export the cone from each build and compare them. The exit status is nonzero if a statement changed.
 
 ```bash
-$ olean-export -L tests/cases/build/edit Top -o new.ndjson
+$ olean-export -L crates/olean-export/tests/cases/build/edit Top -o new.ndjson
 $ olean-export compare want.ndjson new.ndjson --statements -c N.add_zero -c two
 statement: two (value)
 proof: N.add_zero

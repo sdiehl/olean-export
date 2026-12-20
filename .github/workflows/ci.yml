@@ -45,7 +45,7 @@ jobs:
         run: cargo run --example demo
 
       - name: Export fixtures with the CLI
-        run: ./target/release/olean-export Top -L tests/cases/build -o top.ndjson
+        run: ./target/release/olean-export Top -L crates/olean-export/tests/cases/build -o top.ndjson
 
       - name: Install just
         uses: taiki-e/install-action@v2
