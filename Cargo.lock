@@ -245,9 +245,9 @@ dependencies = [
 
 [[package]]
 name = "dashu-int"
-version = "0.6.3"
+version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f109e2392e342d227cb95ff9120ccaef8ce8d93c8f98587fa22dd3a9b7c770a4"
+checksum = "b86aeafa409cdad9e685d6288db306bae232e4b5820ddae30bd4ad0a2df5fa01"
 dependencies = [
  "cfg-if",
  "dashu-base",
