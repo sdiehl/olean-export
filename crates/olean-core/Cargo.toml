@@ -13,7 +13,7 @@ rust-version.workspace = true
 description = "Read Lean 4 .olean files without starting Lean: declarations, raw objects and environment extensions."
 
 [dependencies]
-dashu-int = { version = "=0.6.3", default-features = false }
+dashu-int = { version = "=0.6.4", default-features = false }
 hashbrown = "0.17"
 memmap2 = { version = "0.9.11", optional = true }
 parking_lot = "0.13.0"
