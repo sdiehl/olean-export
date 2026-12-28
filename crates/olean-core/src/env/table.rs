@@ -136,7 +136,7 @@ pub(super) struct Chunk {
 /// on its own, so that a term sits near its subterms in memory.
 ///
 /// Equal terms can differ in binder names. The copy from the earliest module in import order
-/// wins, whatever order the modules were decoded in.
+/// wins, whatever order the modules were decoded in. Interning with `exact` keeps them apart.
 pub(super) struct SharedExprs {
     index: Vec<Mutex<HashTable<u32>>>,
     chunks: Slots,
@@ -205,14 +205,21 @@ impl SharedExprs {
         r
     }
 
-    /// Intern `e` from module `rank`, adding it to the chunk `cursor` if it is new.
+    /// Intern `e` from module `rank`, adding it to the chunk `cursor` if it is new. `exact`
+    /// tells apart terms that differ only in binder names and annotations.
     #[allow(clippy::significant_drop_tightening)]
-    pub(super) fn intern(&self, e: Expr, rank: u32, cursor: &mut Option<usize>) -> ExprId {
+    pub(super) fn intern(
+        &self,
+        e: Expr,
+        exact: bool,
+        rank: u32,
+        cursor: &mut Option<usize>,
+    ) -> ExprId {
         let h = hash(&e);
         let mut index = self.index[shard_of(h)].lock();
         let entry = index.entry(
             h,
-            |&i| self.with(i, |n, _| *n == e),
+            |&i| self.with(i, |n, _| if exact { n.equal(&e) } else { *n == e }),
             |&i| self.with(i, |n, _| hash(n)),
         );
         let i = match entry {

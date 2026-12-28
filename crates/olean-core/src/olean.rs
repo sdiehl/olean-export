@@ -53,6 +53,13 @@ impl Header {
         self.minor().is_none_or(|m| m >= 38)
     }
 
+    /// Whether the file follows Lean 4.39, whose exporter keeps the `nondep` flag of a `let`
+    /// and gives terms that differ only in binder names or annotations separate records.
+    #[must_use]
+    pub fn exact_binders(&self) -> bool {
+        self.minor().is_none_or(|m| m >= 39)
+    }
+
     /// The `N` of a `4.N.x` version string, `None` for anything else.
     #[must_use]
     pub fn minor(&self) -> Option<u32> {

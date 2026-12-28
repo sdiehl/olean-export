@@ -368,7 +368,7 @@ impl<'e> Printer<'e> {
                     );
                 }
                 Expr::Let(l) => {
-                    let LetNode(n, ty, v, body) = **l;
+                    let LetNode(n, ty, v, body, _) = **l;
                     let (ty, v, body) = (&ty, &v, &body);
                     let x = self.fresh(n);
                     let items = [

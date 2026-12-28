@@ -482,7 +482,7 @@ impl<'a, S: Sink> Exporter<'a, S> {
                         work.extend([(*b, false), (*t, false)]);
                     }
                     Expr::Let(l) => {
-                        let LetNode(n, t, v, b) = **l;
+                        let LetNode(n, t, v, b, _) = **l;
                         self.name(n)?;
                         work.extend([(b, false), (v, false), (t, false)]);
                     }
@@ -525,14 +525,12 @@ impl<'a, S: Sink> Exporter<'a, S> {
                 },
                 Expr::Lam(n, t, b, bi) => Record::Lam(bind(n, t, b, bi)),
                 Expr::Pi(n, t, b, bi) => Record::Pi(bind(n, t, b, bi)),
-                // Lean marks most `let`s nondep, but lean4export writes false for all of
-                // them so that terms differing only in the flag share one index.
                 Expr::Let(l) => Record::Let {
                     name: name(&l.0),
                     ty: expr(&l.1),
                     value: expr(&l.2),
                     body: expr(&l.3),
-                    nondep: false,
+                    nondep: l.4,
                 },
                 Expr::Nat(v) => Record::Nat((**v).as_ref().into()),
                 Expr::Str(v) => Record::Str((**v).as_ref().into()),

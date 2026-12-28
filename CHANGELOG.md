@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Match the Lean 4.39 exporter: keep `nondep` on `let`, and keep terms that differ only in binders apart.
+- `LetNode` has a fifth field, the `nondep` flag.
+- Add `Header::exact_binders`.
+
 ## 0.11.0 (2026-12-21)
 
 - Split the reader into `olean-core`, re-exported here. Both crates live in `crates/`.

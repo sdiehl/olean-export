@@ -47,9 +47,10 @@ pub struct Univs(pub Box<[LevelId]>);
 
 pub type UnivsId = Id<Univs>;
 
-/// The fields of a `let`, boxed to keep `Expr` at 16 bytes.
+/// The name, type, value, body and `nondep` flag of a `let`, boxed to keep `Expr` at 16
+/// bytes. The flag is always false before Lean 4.39, whose exporter is the first to keep it.
 #[derive(Debug, Clone)]
-pub struct LetNode(pub NameId, pub ExprId, pub ExprId, pub ExprId);
+pub struct LetNode(pub NameId, pub ExprId, pub ExprId, pub ExprId, pub bool);
 
 pub const ANON: NameId = Id::new(0);
 
@@ -82,6 +83,8 @@ pub enum Binder {
 
 /// Equality and hashing ignore binder names and annotations, matching Lean's `BEq Expr`,
 /// so terms that differ only there share one id, as they do in lean4export.
+///
+/// From Lean 4.39 on the exporter tells them apart, and so do the ids.
 #[derive(Debug, Clone)]
 pub enum Expr {
     BVar(u64),
@@ -109,7 +112,7 @@ impl PartialEq for Expr {
             (Self::App(f, a), Self::App(g, b)) => f == g && a == b,
             (Self::Lam(_, t, b, _), Self::Lam(_, u, c, _))
             | (Self::Pi(_, t, b, _), Self::Pi(_, u, c, _)) => t == u && b == c,
-            (Self::Let(x), Self::Let(y)) => x.1 == y.1 && x.2 == y.2 && x.3 == y.3,
+            (Self::Let(x), Self::Let(y)) => x.1 == y.1 && x.2 == y.2 && x.3 == y.3 && x.4 == y.4,
             (Self::Nat(a), Self::Nat(b)) | (Self::Str(a), Self::Str(b)) => a == b,
             (Self::Bytes(a), Self::Bytes(b)) => a == b,
             (Self::Proj(n, i, x), Self::Proj(m, j, y)) => n == m && i == j && x == y,
@@ -148,6 +151,17 @@ impl Hash for Expr {
 }
 
 impl Expr {
+    /// Equality that also compares binder names and annotations, Lean's `Expr.equal`.
+    pub(super) fn equal(&self, other: &Self) -> bool {
+        self == other
+            && match (self, other) {
+                (Self::Lam(n, _, _, i), Self::Lam(m, _, _, j))
+                | (Self::Pi(n, _, _, i), Self::Pi(m, _, _, j)) => n == m && i == j,
+                (Self::Let(x), Self::Let(y)) => x.0 == y.0,
+                _ => true,
+            }
+    }
+
     const fn tag(&self) -> u8 {
         match self {
             Self::BVar(_) => 0,

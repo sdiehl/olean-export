@@ -51,7 +51,7 @@ fn expr(env: &Env, e: ExprId, ctx: &mut Vec<String>) -> String {
             format!("{head} ({x} : {ty}), {body}")
         }
         Expr::Let(l) => {
-            let LetNode(n, t, v, b) = **l;
+            let LetNode(n, t, v, b, _) = **l;
             let (ty, val) = (expr(env, t, ctx), expr(env, v, ctx));
             ctx.push(binder(env, n, ctx.len()));
             let body = expr(env, b, ctx);

@@ -273,6 +273,7 @@ impl<'a> Decoder<'a> {
     /// [`PENDING`] while its subterms are queued, which catches cyclic images.
     fn expr(&mut self, root: u64) -> Result<ExprId> {
         let img = self.img;
+        let exact = img.header.exact_binders();
         let mut work = vec![(root, false)];
         while let Some((o, ready)) = work.pop() {
             let slot = img.slot(o)?;
@@ -337,6 +338,7 @@ impl<'a> Decoder<'a> {
                     self.done(f(1)?)?,
                     self.done(f(2)?)?,
                     self.done(f(3)?)?,
+                    exact && img.scalar_u8(o, 8)? != 0,
                 ))),
                 9 => {
                     let lit = f(0)?;
@@ -364,7 +366,7 @@ impl<'a> Decoder<'a> {
                     )))
                 }
             };
-            let id = self.tables.exprs.intern(e, self.rank, self.cursor);
+            let id = self.tables.exprs.intern(e, exact, self.rank, self.cursor);
             self.remember(slot, id);
         }
         self.done(root)
