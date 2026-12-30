@@ -33,7 +33,7 @@ olean-export Mathlib -o mathlib.ndjson.zst
 olean-export compare mathlib.ndjson.zst other.ndjson.zst
 ```
 
-The size limits are below. Build with `--features wide-ids` for more than 2^32 expressions (see [docs/BLEAN.md](docs/BLEAN.md)).
+The size limits are below. `--features wide-ids` is a speculative feature for the world we are heading into, of proofs with more than 2^32 (about 4.3 billion) expressions, and is only needed past that count (see [docs/BLEAN.md](docs/BLEAN.md)).
 
 | Build      | Expressions per export | Distinct expressions loaded | Names, levels | Peak memory per expression |
 | ---------- | ---------------------- | --------------------------- | ------------- | -------------------------- |
