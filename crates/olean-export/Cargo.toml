@@ -40,18 +40,20 @@ rustc-hash = "2"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.151", features = ["raw_value"] }
 xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
+zstd = { version = "0.14.6", features = ["zstdmt"], optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [features]
-default = ["mmap"]
+default = ["mmap", "zstd"]
 # Map oleans instead of reading them into memory. Turn off where there is no mmap, such as wasm.
 mmap = ["olean-core/mmap", "dep:memmap2"]
 mimalloc = ["dep:mimalloc"]
 # Read and write exports of more than four billion expressions. See olean-core.
 wide-ids = ["olean-core/wide-ids"]
-zstd = []
+# Read and write zstd compressed exports.
+zstd = ["dep:zstd"]
 
 [[bin]]
 name = "olean-export"

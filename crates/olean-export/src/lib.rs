@@ -45,9 +45,11 @@ pub mod key;
 pub mod ndjson;
 pub mod record;
 pub mod statement;
+pub mod zst;
 
 pub use compare::{compare, Diff};
 pub use export::{Exporter, Mark};
 pub use info::Info;
 pub use olean_core::*;
 pub use record::{Counts, Record, Sink};
+pub use zst::read;

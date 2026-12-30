@@ -114,3 +114,23 @@ fn format_3_2_records() {
     )
     .is_err());
 }
+
+/// A compressed export reads, hashes and names its meta as the plain one does.
+#[cfg(feature = "zstd")]
+#[test]
+fn zstd() {
+    use olean_export::{join, zst};
+    let (json, bin, _) = exports("Top");
+    for plain in [&json, &bin] {
+        let packed = zstd::encode_all(&plain[..], 3).unwrap();
+        assert!(zst::sniff(&packed) && !zst::sniff(plain));
+        assert_eq!(zst::is_blean(&packed).unwrap(), blean::sniff(plain));
+        assert_eq!(
+            olean_export::read(&packed, Ndjson::new(Vec::new())).unwrap(),
+            json
+        );
+        assert_eq!(join::hash(&packed), join::hash(plain));
+        assert_eq!(join::meta(&packed).unwrap(), join::meta(plain).unwrap());
+        assert!(olean_export::read(&packed[..packed.len() / 2], Ndjson::new(Vec::new())).is_err());
+    }
+}

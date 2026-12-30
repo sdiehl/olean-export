@@ -3,8 +3,9 @@
 use crate::{
     blean::{self, Blean},
     error::{corrupt, json, Result},
-    ndjson::{self, Ndjson},
+    ndjson::Ndjson,
     record::{too_many, Counts, Record, Sink, Table},
+    zst::{self, Plain},
     Exporter,
 };
 use olean_core::{Env, Ix};
@@ -14,13 +15,23 @@ use serde_json::Value;
 use std::{
     cell::{Cell, OnceCell},
     fs::File,
-    io::{BufWriter, Write},
+    io::{self, BufRead, BufWriter, Write},
     path::{Path, PathBuf},
 };
 use xxhash_rust::xxh3::xxh3_128;
 
 /// The `meta` object of an NDJSON or blean export, read from its first record.
 pub fn meta(bytes: &[u8]) -> Result<Value> {
+    if zst::sniff(bytes) {
+        return match zst::plain(bytes)? {
+            Plain::Blean(b) => meta(&b),
+            Plain::Ndjson(mut r) => {
+                let mut line = Vec::new();
+                r.read_until(b'\n', &mut line)?;
+                meta(&line)
+            }
+        };
+    }
     let json = if blean::sniff(bytes) {
         match blean::entries(bytes)?.next() {
             Some(Ok((Record::Meta(m), _))) => m.into_owned(),
@@ -74,10 +85,22 @@ fn module(meta: &Value) -> Result<Module> {
     })
 }
 
-/// Hex blake3 of an export's bytes, as per-module metas name their imports.
+/// Hex blake3 of an export's bytes, as per-module metas name their imports. A compressed
+/// export hashes as what it decompresses to.
 #[must_use]
 pub fn hash(bytes: &[u8]) -> String {
-    blake3::hash(bytes).to_hex().to_string()
+    let plain = || {
+        let mut h = blake3::Hasher::new();
+        match zst::plain(bytes).ok()? {
+            Plain::Blean(b) => drop(h.update(&b)),
+            Plain::Ndjson(mut r) => drop(io::copy(&mut r, &mut h).ok()?),
+        }
+        Some(h.finalize())
+    };
+    let h = zst::sniff(bytes).then(plain).flatten();
+    h.unwrap_or_else(|| blake3::hash(bytes))
+        .to_hex()
+        .to_string()
 }
 
 /// The order to join per-module `files` in, imports first. Fails unless every import of
@@ -329,7 +352,7 @@ fn count(files: &[&[u8]], order: &[usize]) -> Result<u64> {
         .par_iter()
         .map(|&i| {
             let names = vec![0];
-            read(
+            zst::read(
                 files[i],
                 Declared {
                     names,
@@ -346,14 +369,6 @@ fn count(files: &[&[u8]], order: &[usize]) -> Result<u64> {
         .count() as u64)
 }
 
-fn read<S: Sink>(bytes: &[u8], sink: S) -> Result<S::Output> {
-    if blean::sniff(bytes) {
-        blean::read(bytes, sink)
-    } else {
-        ndjson::read(bytes, sink)
-    }
-}
-
 fn pour<S: Sink>(files: &[&[u8]], order: &[usize], sink: &mut S) -> Result<Counts> {
     let mut next = Counts::default();
     let mut names = vec![0];
@@ -367,7 +382,7 @@ fn pour<S: Sink>(files: &[&[u8]], order: &[usize], sink: &mut S) -> Result<Count
             declared: &mut declared,
             overflow: Cell::new(false),
         };
-        read(files[i], &mut shift)?;
+        zst::read(files[i], &mut shift)?;
         next = shift.next;
     }
     Ok(next)

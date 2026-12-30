@@ -6,9 +6,7 @@
 //! by `==` in time linear in its DAG, never its tree.
 
 use crate::{
-    blean,
     error::{corrupt, Result},
-    ndjson,
     record::{Decl, Head, IndCtor, IndRec, IndRule, IndType, Record, Sink, Table},
 };
 use hashbrown::{hash_table::Entry, HashTable};
@@ -380,11 +378,7 @@ type Loaded = (FxHashMap<Ix, Decl>, usize, Vec<Ix>);
 fn load_both(canon: &Canon, a: &[u8], b: &[u8]) -> Result<(Loaded, Loaded)> {
     let side = |bytes: &[u8]| {
         let mut s = Side::new(canon);
-        if blean::sniff(bytes) {
-            blean::read(bytes, &mut s)?;
-        } else {
-            ndjson::read(bytes, &mut s)?;
-        }
+        crate::zst::read(bytes, &mut s)?;
         Ok::<_, crate::Error>((s.decls, s.count, s.dups))
     };
     let (ra, rb) = thread::scope(|t| {

@@ -6,6 +6,7 @@ It is designed for massive developments (multimillion-line proof libraries), whe
 
 - Emits [lean4export](https://github.com/leanprover/lean4export) NDJSON, much faster
 - BLean, a compact binary export format
+- Native zstd: writes `.zst` exports and reads them as a stream
 - Cone export of chosen constants
 - Statement cones, a theorem's proof-free trusted base
 - Per-module exports pinned by hash, with `join`
@@ -24,6 +25,13 @@ cargo install olean-export
 ```
 
 Add `--features mimalloc` to build with the mimalloc allocator.
+
+Exports compress well, and zstd is built in. An output file ending in `.zst` is written compressed, and `--zstd[=LEVEL]` compresses any output, stdout included. `convert`, `compare`, `keys` and `join` read `.zst` exports directly: compressed NDJSON is streamed and never unpacked to disk or held whole in memory, while compressed blean is decompressed into memory.
+
+```bash
+olean-export Mathlib -o mathlib.ndjson.zst
+olean-export compare mathlib.ndjson.zst other.ndjson.zst
+```
 
 An export holds up to 2^32 names, levels and expressions each. Add `--features wide-ids` for one past that many expressions: ids become 64-bit, up to 2^40 distinct expressions load at once, and blean files are marked as wide (see [docs/BLEAN.md](docs/BLEAN.md)). NDJSON output is the same either way.
 

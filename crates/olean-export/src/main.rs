@@ -9,11 +9,11 @@
 use clap::{Parser, Subcommand, ValueEnum};
 use indicatif::{HumanBytes, HumanCount, ProgressBar, ProgressDrawTarget, ProgressStyle};
 use olean_export::{
-    blean::{self, Blean},
+    blean::Blean,
     join::{join_in, meta, order, split_each, view},
     key::Keys,
-    ndjson::{self, Ndjson},
-    resolve, search_path, statement, Env, Exporter, Graph, NameId, Sink, Summary,
+    ndjson::Ndjson,
+    resolve, search_path, statement, zst, Env, Exporter, Graph, NameId, Sink, Summary,
 };
 use std::{
     cell::Cell,
@@ -80,6 +80,16 @@ struct Cli {
     /// Show peak resident memory in the progress bars and summary
     #[arg(long)]
     rss: bool,
+    /// Compress output with zstd, at LEVEL if given. Implied by an output FILE ending in `.zst`
+    #[arg(
+        long,
+        global = true,
+        value_name = "LEVEL",
+        num_args = 0..=1,
+        default_missing_value = "3",
+        require_equals = true
+    )]
+    zstd: Option<i32>,
     /// Write each module to its own file in DIR
     #[arg(long, value_name = "DIR", conflicts_with_all = ["output", "consts"])]
     per_module: Option<PathBuf>,
@@ -280,7 +290,7 @@ fn main() -> ExitCode {
     let result = match &cli.command {
         Some(Command::Inspect { target, consts }) => inspect(&cli, target, *consts),
         Some(Command::Extensions { target }) => extensions(&cli, target),
-        Some(Command::Convert { input, output }) => convert(input, output.as_ref()),
+        Some(Command::Convert { input, output }) => convert(input, output.as_ref(), cli.zstd),
         Some(Command::Compare {
             a,
             b,
@@ -334,7 +344,7 @@ fn main() -> ExitCode {
             module,
             output,
             format,
-        }) => join(files, module.as_deref(), output.as_ref(), *format),
+        }) => join(files, module.as_deref(), output.as_ref(), *format, cli.zstd),
         Some(Command::Keys { input }) => keys(input),
         Some(Command::Accepted { file }) => accepted(file),
         Some(Command::Statement {
@@ -516,6 +526,9 @@ fn inspect(cli: &Cli, target: &str, list: bool) -> Res {
 }
 
 fn per_module(cli: &Cli, env: &Env, dir: &Path, start: Instant) -> Res {
+    if cli.zstd.is_some() {
+        return Err("--per-module writes plain files, compress them afterwards".into());
+    }
     let written = env
         .exported
         .iter()
@@ -584,10 +597,7 @@ fn run(cli: &Cli) -> Res {
             .collect::<Result<Vec<_>, _>>()?
     };
 
-    let sink: Box<dyn Write> = match &cli.output {
-        Some(path) => Box::new(File::create(path)?),
-        None => Box::new(io::stdout().lock()),
-    };
+    let sink: Box<dyn Write> = sink(cli.output.as_ref(), cli.zstd)?;
     let bytes = Rc::new(Cell::new(0));
     let out = BufWriter::with_capacity(
         1 << 20,
@@ -676,11 +686,7 @@ fn statement(
                 .ok_or_else(|| format!("unknown constant {n}"))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let sink: Box<dyn Write + Send> = match output {
-        Some(path) => Box::new(File::create(path)?),
-        None => Box::new(io::stdout()),
-    };
-    let mut out = BufWriter::with_capacity(1 << 20, sink);
+    let mut out = BufWriter::with_capacity(1 << 20, sink(output, cli.zstd)?);
     match format {
         Shape::Text => statement::report(&env, &search, &targets, trust, max, &mut out)?,
         // exactly what the text report lists, which already includes everything it rests on
@@ -831,7 +837,7 @@ fn audit(
         })
         .collect::<Result<Vec<_>, _>>()?;
     deep(|| {
-        let mut out = out(output)?;
+        let mut out = out(output, cli.zstd)?;
         f(&env, &targets, &mut out)?;
         Ok(out.flush()?)
     })
@@ -854,7 +860,7 @@ fn graph(
                 .ok_or_else(|| format!("unknown constant {n}"))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let mut out = out(output)?;
+    let mut out = out(output, cli.zstd)?;
     f(&mut g, &targets, &mut out)?;
     Ok(out.flush()?)
 }
@@ -884,27 +890,66 @@ fn digest(cli: &Cli, modules: &[String], consts: &[String]) -> Res {
     })
 }
 
-fn convert(input: &PathBuf, output: Option<&PathBuf>) -> Res {
+fn convert(input: &PathBuf, output: Option<&PathBuf>, zstd: Option<i32>) -> Res {
     let map = mmap(input)?;
-    let sink: Box<dyn Write> = match output {
-        Some(path) => Box::new(File::create(path)?),
-        None => Box::new(io::stdout().lock()),
-    };
-    let out = BufWriter::with_capacity(1 << 20, sink);
-    if blean::sniff(&map) {
-        blean::read(&map, Ndjson::new(out))?;
+    let out = out(output, zstd)?;
+    if zst::is_blean(&map)? {
+        olean_export::read(&map, Ndjson::new(out))?;
     } else {
-        ndjson::read(&map[..], Blean::new(out))?;
+        olean_export::read(&map, Blean::new(out))?;
     }
     Ok(())
 }
 
-fn out(output: Option<&PathBuf>) -> io::Result<BufWriter<Box<dyn Write>>> {
-    let sink: Box<dyn Write> = match output {
+/// FILE or stdout, zstd compressed at `level`, or at level 3 when FILE ends in `.zst`.
+fn sink(output: Option<&PathBuf>, level: Option<i32>) -> io::Result<Box<dyn Write + Send>> {
+    let raw: Box<dyn Write + Send> = match output {
         Some(path) => Box::new(File::create(path)?),
-        None => Box::new(io::stdout().lock()),
+        None => Box::new(io::stdout()),
     };
-    Ok(BufWriter::with_capacity(1 << 20, sink))
+    let named = output.is_some_and(|p| p.extension().is_some_and(|x| x == "zst"));
+    match level.or_else(|| named.then_some(3)) {
+        Some(level) => compressed(raw, level),
+        None => Ok(raw),
+    }
+}
+
+/// The frame ends when the writer drops, where a failure can only end the process.
+#[cfg(feature = "zstd")]
+fn compressed(raw: Box<dyn Write + Send>, level: i32) -> io::Result<Box<dyn Write + Send>> {
+    let mut enc = zstd::Encoder::new(raw, level)?;
+    enc.multithread(4)?;
+    Ok(Box::new(enc.on_finish(
+        |end| match end.and_then(|mut w| w.flush()) {
+            Err(e) if e.kind() != io::ErrorKind::BrokenPipe => {
+                eprintln!("error: {e}");
+                std::process::exit(1);
+            }
+            _ => {}
+        },
+    )))
+}
+
+#[cfg(not(feature = "zstd"))]
+fn compressed(_: Box<dyn Write + Send>, _: i32) -> io::Result<Box<dyn Write + Send>> {
+    Err(io::Error::other(
+        "this build cannot write zstd, enable the zstd feature",
+    ))
+}
+
+fn out(output: Option<&PathBuf>, zstd: Option<i32>) -> io::Result<BufWriter<Box<dyn Write>>> {
+    Ok(BufWriter::with_capacity(1 << 20, sink(output, zstd)?))
+}
+
+/// Whether `p` is named as an export: `.ndjson` or `.blean`, or either with `.zst` after.
+fn exported(p: &Path) -> bool {
+    let p = if p.extension().is_some_and(|x| x == "zst") {
+        p.file_stem().map(Path::new)
+    } else {
+        Some(p)
+    };
+    p.and_then(Path::extension)
+        .is_some_and(|x| x == "ndjson" || x == "blean")
 }
 
 /// The files under `root` in a `--per-module` directory, found by name so the rest stay unopened.
@@ -916,7 +961,7 @@ fn cone(dir: &Path, root: &str, maps: &mut Vec<memmap2::Mmap>) -> Res {
             continue;
         }
         for d in [dir.to_path_buf(), dir.join("public")] {
-            for ext in ["blean", "ndjson"] {
+            for ext in ["blean", "ndjson", "blean.zst", "ndjson.zst"] {
                 let p = d.join(format!("{n}.{ext}"));
                 if !p.is_file() {
                     continue;
@@ -932,18 +977,26 @@ fn cone(dir: &Path, root: &str, maps: &mut Vec<memmap2::Mmap>) -> Res {
     Ok(())
 }
 
-fn join(files: &[PathBuf], module: Option<&str>, output: Option<&PathBuf>, format: Format) -> Res {
+fn join(
+    files: &[PathBuf],
+    module: Option<&str>,
+    output: Option<&PathBuf>,
+    format: Format,
+    zstd: Option<i32>,
+) -> Res {
     let mut maps = Vec::new();
     for f in files {
         match module {
             _ if !f.is_dir() => maps.push(mmap(f)?),
             Some(m) => cone(f, m, &mut maps)?,
             None => {
-                for e in std::fs::read_dir(f)? {
-                    let p = e?.path();
-                    if p.extension().is_some_and(|x| x == "ndjson" || x == "blean") {
-                        maps.push(mmap(&p)?);
-                    }
+                // by name, so the same directory always joins to the same bytes
+                let mut paths = std::fs::read_dir(f)?
+                    .map(|e| e.map(|e| e.path()))
+                    .collect::<io::Result<Vec<_>>>()?;
+                paths.sort();
+                for p in paths.iter().filter(|p| exported(p)) {
+                    maps.push(mmap(p)?);
                 }
             }
         }
@@ -953,7 +1006,7 @@ fn join(files: &[PathBuf], module: Option<&str>, output: Option<&PathBuf>, forma
         Some(m) => view(&bytes, m)?,
         None => order(&bytes)?,
     };
-    let out = out(output)?;
+    let out = out(output, zstd)?;
     let mut out = match format {
         Format::Ndjson => join_in(&bytes, &order, module, Ndjson::new(out))?,
         Format::Blean => join_in(&bytes, &order, module, Blean::new(out))?,
@@ -969,18 +1022,12 @@ fn keys(input: &PathBuf) -> Res {
     thread::scope(|s| {
         thread::Builder::new()
             .stack_size(256 << 20)
-            .spawn_scoped(s, || {
-                if blean::sniff(&map) {
-                    blean::read(&map, &mut k)
-                } else {
-                    ndjson::read(&map[..], &mut k)
-                }
-            })?
+            .spawn_scoped(s, || olean_export::read(&map, &mut k))?
             .join()
             .map_err(|_| "key thread panicked")?
             .map_err(Box::<dyn Error + Send + Sync>::from)
     })?;
-    let mut out = out(None)?;
+    let mut out = out(None, None)?;
     for d in k.into_keys() {
         let key = d.key.map_or_else(|| "-".repeat(64), |k| hex(&k));
         writeln!(out, "{key} {} {}", d.offset, d.name)?;

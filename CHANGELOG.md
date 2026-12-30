@@ -8,6 +8,8 @@
 - Add the `wide-ids` feature: 40-bit expression ids in the reader and 64-bit ids in exports, for more than 2^32 expressions. Record ids are the new `Ix` alias, `u32` by default.
 - An export past the id width fails instead of wrapping. `Counts::assign` returns a `Result`.
 - Per-module export keeps import sets compressed, and no longer holds four bits per pair of modules.
+- Add the `zstd` feature, on by default. `-o FILE.zst` and `--zstd[=LEVEL]` write compressed output, and `convert`, `compare`, `keys` and `join` read compressed exports, NDJSON as a stream. Add `olean_export::read` and the `zst` module.
+- `join` on a directory takes its files in name order, so the output no longer depends on directory listing order.
 - Module discovery no longer recurses, so a long import chain cannot overflow the stack.
 
 ## 0.11.0 (2026-12-21)
