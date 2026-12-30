@@ -42,10 +42,10 @@ theorem double_two : double 2 = 4 := rfl
 lean -o Hello.olean Hello.lean
 ```
 
-Export one theorem with everything it depends on, then check it with a kernel such as [nano-lean](https://github.com/sdiehl/nano-lean). Inside a Lake project, `lake env` sets `LEAN_PATH` for you, so you can run:
+Export one theorem with everything it depends on, then check it with a kernel such as [nano-lean](https://github.com/sdiehl/nano-lean). Inside a built Lake project, the oleans of the project, its packages and its toolchain are found for you:
 
 ```bash
-$ lake env olean-export Hello -c double_two -o hello.ndjson
+$ olean-export Hello -c double_two -o hello.ndjson
 654 modules, 65,373 constants decoded in 1.41s
 36.82 KiB of NDJSON (138 names, 16 levels, 490 exprs) in 1.41s total, 11.99 MiB/s
 
@@ -54,6 +54,8 @@ import 1.23ms arena 0 MiB, 39 decls 490 exprs 138 names 16 levels
 experimental checks 967.17µs: 39 attempted, 0 failures, 0 fallbacks
 bridged quot 0 ind 7 ctor 8 rec 7
 ```
+
+`-L DIR` or `LEAN_PATH` replaces that search. For a custom build directory, local path dependencies or a toolchain outside elan, run under `lake env`, which sets `LEAN_PATH`.
 
 ## Library
 
@@ -98,7 +100,7 @@ Blean is a new binary format that is more efficient to mmap and read than NDJSON
 Add `-f blean` for the same stream in a compact binary form, see [docs/BLEAN.md](docs/BLEAN.md).
 
 ```bash
-lake env olean-export Hello -c double_two -f blean -o hello.blean
+olean-export Hello -c double_two -f blean -o hello.blean
 ```
 
 ## Cone Export
@@ -110,8 +112,8 @@ A cone is a set of constants plus everything they mention. Without `-c` the expo
 - `statement --trust MODULES` leaves out what those modules, or modules under them, define, so you can review the trusted base of a Tau Ceti theorem without reading all of Tau Ceti.
 
 ```bash
-lake env olean-export Mathlib -c Fin.insertNth_apply_succAbove -f blean -o thm.blean
-lake env olean-export statement FLT -c THEOREM --trust Init,Std,Lean,Mathlib
+olean-export Mathlib -c Fin.insertNth_apply_succAbove -f blean -o thm.blean
+olean-export statement FLT -c THEOREM --trust Init,Std,Lean,Mathlib
 ```
 
 ## Audit
@@ -127,11 +129,11 @@ lake env olean-export statement FLT -c THEOREM --trust Init,Std,Lean,Mathlib
 `unused`, `axioms` and `deps` are lazy. They map the oleans without reading them in, catalog only names and kinds, and read only the terms the question reaches. Terms are never decoded, so memory stays small on proofs far larger than RAM.
 
 ```bash
-lake env olean-export unused RH -c riemannHypothesis --trust Init,Std,Lean,Mathlib
-lake env olean-export axioms RH -c riemannHypothesis --uses Classical.choice --why
-lake env olean-export axioms Mathlib --trust Init,Std,Lean --only propext,Quot.sound
-lake env olean-export digest RH -c riemannHypothesis
-lake env olean-export deps RH -c riemannHypothesis --modules
+olean-export unused RH -c riemannHypothesis --trust Init,Std,Lean,Mathlib
+olean-export axioms RH -c riemannHypothesis --uses Classical.choice --why
+olean-export axioms Mathlib --trust Init,Std,Lean --only propext,Quot.sound
+olean-export digest RH -c riemannHypothesis
+olean-export deps RH -c riemannHypothesis --modules
 ```
 
 ## Incremental
@@ -139,14 +141,14 @@ lake env olean-export deps RH -c riemannHypothesis --modules
 `--per-module DIR` writes one export per module, pinned to its imports by hash, and `join` merges them back into one. Add `--zstd` to write each file compressed. `keys` prints a closure key per declaration, and `accepted` lists a store of keys checkers have already accepted.
 
 ```bash
-lake env olean-export Mathlib --per-module out/
+olean-export Mathlib --per-module out/
 olean-export join out/*.ndjson -o mathlib.ndjson
 ```
 
 `--interfaces` gives modular checking with module-system-restricted imports. Each module is written against what Lean showed it, with its exports in `out/public/`, and `join -m` gives one module over its imports' interfaces.
 
 ```bash
-lake env olean-export Std --per-module out/ --interfaces
+olean-export Std --per-module out/ --interfaces
 olean-export join -m Std.Data.HashMap.Lemmas out/ -o view.ndjson
 ```
 

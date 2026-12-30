@@ -13,7 +13,8 @@ use olean_export::{
     join::{join_in, meta, order, split_each, view},
     key::Keys,
     ndjson::Ndjson,
-    resolve, search_path, statement, zst, Env, Exporter, Graph, NameId, Sink, Summary,
+    project_path, resolve, search_path, statement, zst, Env, Exporter, Graph, NameId, Sink,
+    Summary,
 };
 use std::{
     cell::Cell,
@@ -39,7 +40,7 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
     version,
     args_conflicts_with_subcommands = true,
     subcommand_negates_reqs = true,
-    after_help = "Run under `lake env` so LEAN_PATH covers your build and the toolchain:\n  lake env olean-export Mathlib -o mathlib.ndjson"
+    after_help = "Run inside a built Lake project:\n  olean-export Mathlib -o mathlib.ndjson\n\nOleans come from -L and LEAN_PATH, or if neither is set from the project's build, packages and toolchain. For a custom layout run under `lake env`."
 )]
 #[allow(clippy::struct_excessive_bools)]
 struct Cli {
@@ -431,9 +432,12 @@ fn bar(quiet: bool, len: Option<u64>, template: &str) -> ProgressBar {
 type Res = Result<(), Box<dyn Error + Send + Sync>>;
 
 fn search(cli: &Cli) -> Result<Vec<PathBuf>, Box<dyn Error + Send + Sync>> {
-    let dirs: Vec<PathBuf> = cli.search.iter().cloned().chain(search_path()).collect();
+    let mut dirs: Vec<PathBuf> = cli.search.iter().cloned().chain(search_path()).collect();
     if dirs.is_empty() {
-        return Err("no search path: run under `lake env` or pass -L DIR".into());
+        dirs = project_path(".".as_ref());
+    }
+    if dirs.is_empty() {
+        return Err("no oleans found: run in a built Lake project or pass -L DIR".into());
     }
     Ok(dirs)
 }

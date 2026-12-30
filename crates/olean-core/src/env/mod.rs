@@ -28,8 +28,8 @@ use crate::{
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::{
     borrow::Cow,
-    env,
-    path::{Path, PathBuf},
+    env, fs,
+    path::{self, Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering::Relaxed},
     thread,
 };
@@ -150,6 +150,43 @@ pub fn search_path() -> Vec<PathBuf> {
         dirs.push(Path::new(&root).join("lib").join("lean"));
     }
     dirs
+}
+
+/// The olean directories of the Lake project around `start`: its build, its packages and
+/// its elan toolchain.
+///
+/// Looks at what is on disk and runs neither `lake` nor `lean`, so the project has to be
+/// built already, in the default directories.
+#[must_use]
+pub fn project_path(start: &Path) -> Vec<PathBuf> {
+    let start = path::absolute(start).unwrap_or_else(|_| start.to_owned());
+    let toolchain = |dir: &Path| fs::read_to_string(dir.join("lean-toolchain")).ok();
+    let (root, toolchain) = start
+        .ancestors()
+        .find_map(|dir| Some((dir, Some(toolchain(dir)?))))
+        .unwrap_or((&start, None));
+    let built = Path::new(".lake/build/lib/lean");
+    let mut packages: Vec<PathBuf> = fs::read_dir(root.join(".lake/packages"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|package| package.path().join(built))
+        .collect();
+    packages.sort();
+    let mut dirs = vec![root.join(built)];
+    dirs.append(&mut packages);
+    dirs.extend(toolchain.and_then(|name| toolchain_path(&name)));
+    dirs.retain(|dir| dir.is_dir());
+    dirs
+}
+
+/// Where elan keeps the oleans of a toolchain such as `leanprover/lean4:v4.35.0`.
+fn toolchain_path(toolchain: &str) -> Option<PathBuf> {
+    let home = env::var_os("ELAN_HOME")
+        .map(PathBuf::from)
+        .or_else(|| Some(env::home_dir()?.join(".elan")))?;
+    let name = toolchain.trim().replace('/', "--").replace(':', "---");
+    Some(home.join("toolchains").join(name).join("lib/lean"))
 }
 
 impl Env {

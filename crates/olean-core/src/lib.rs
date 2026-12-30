@@ -34,9 +34,9 @@ mod olean;
 mod print;
 
 pub use env::{
-    resolve, search_path, Binder, Body, Const, Ctor, Defn, Env, Expr, ExprId, Exprs, Graph, Hints,
-    Id, IndFlags, Inductive, Ix, Kind, LetNode, Level, LevelId, Name, NameId, Node, QuotKind, Rec,
-    Refs, Reload, Rule, Shape, Table, Theorem, Univs, UnivsId, ANON, ZERO,
+    project_path, resolve, search_path, Binder, Body, Const, Ctor, Defn, Env, Expr, ExprId, Exprs,
+    Graph, Hints, Id, IndFlags, Inductive, Ix, Kind, LetNode, Level, LevelId, Name, NameId, Node,
+    QuotKind, Rec, Refs, Reload, Rule, Shape, Table, Theorem, Univs, UnivsId, ANON, ZERO,
 };
 pub use error::{Error, Result};
 pub use extension::Extensions;

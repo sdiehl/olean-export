@@ -11,7 +11,7 @@ use std::{
 pub enum Error {
     #[error(transparent)]
     Io(#[from] io::Error),
-    #[error("module {0} not found on LEAN_PATH")]
+    #[error("module {0} not found on the search path")]
     ModuleNotFound(String),
     #[error("unknown constant {0}")]
     UnknownConstant(String),
