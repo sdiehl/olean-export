@@ -1,5 +1,6 @@
 mod decode;
 mod graph;
+pub mod hash;
 mod reload;
 mod table;
 mod term;
@@ -404,6 +405,15 @@ impl Table<Name> {
         match pre {
             ANON => last,
             p => format!("{}.{last}", self.join(p, escaped)),
+        }
+    }
+
+    /// `Lean.Name.hash`
+    fn hash(&self, n: NameId) -> u64 {
+        match &self[n] {
+            Name::Anon => hash::ANON,
+            Name::Str(p, s) => hash::str(self.hash(*p), s),
+            Name::Num(p, i) => hash::num(self.hash(*p), *i),
         }
     }
 

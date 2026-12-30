@@ -49,7 +49,7 @@ pub use print::{Names, Printer};
 #[doc(hidden)]
 pub mod internal {
     pub use crate::{
-        env::{escape, Builtins, Dep, Depth, Family},
+        env::{escape, hash, Builtins, Dep, Depth, Family},
         error::{at, corrupt},
         olean::{is_scalar, small_nat, Image},
     };

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Write recursors in the order of `lean4export`, and key them in that order. Keys that depend on `Lean.Syntax` change.
 - Find the oleans of the surrounding Lake project without `lake env`. Add `project_path`.
 - `compare` keeps a hash per expression instead of interning every term, about twice as fast in half the memory.
 - Compressed blean is read as a stream, not decompressed into memory. Add `blean::read_from`.

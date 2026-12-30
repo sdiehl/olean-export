@@ -18,6 +18,38 @@ fn keys(bytes: &[u8]) -> HashMap<String, Option<[u8; 32]>> {
     k.into_keys().into_iter().map(|d| (d.name, d.key)).collect()
 }
 
+/// Keys do not depend on the exporter, nor on the order it writes recursors in.
+#[test]
+fn keys_match_lean4export() {
+    let cases = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/cases");
+    for module in ["Base", "Extra", "Top"] {
+        let env = Env::load(&[cases.join("build")], &[module]).unwrap();
+        let mut ex = Exporter::new(&env, Vec::new());
+        ex.meta().unwrap();
+        ex.all().unwrap();
+        let ours = keys(&ex.finish().unwrap());
+        let theirs =
+            fs::read_to_string(cases.join(format!("lean4export/{module}.ndjson"))).unwrap();
+        assert_eq!(ours, keys(theirs.as_bytes()), "{module}");
+
+        let reversed: Vec<String> = theirs
+            .lines()
+            .map(|line| {
+                let mut r: serde_json::Value = serde_json::from_str(line).unwrap();
+                if let Some(recs) = r.pointer_mut("/inductive/recs") {
+                    recs.as_array_mut().unwrap().reverse();
+                }
+                r.to_string()
+            })
+            .collect();
+        assert_eq!(
+            ours,
+            keys(reversed.join("\n").as_bytes()),
+            "{module} reversed"
+        );
+    }
+}
+
 /// Joining the per-module files gives the whole export, internal constants aside, with the
 /// same keys.
 #[test]

@@ -39,7 +39,8 @@ era toolchain exporter:
     (cd crates/olean-export/tests/cases/eras && lean +$v -o ${out#crates/olean-export/tests/cases/eras/}/Era.olean Era.lean)
     LEAN_PATH=$out {{exporter}} Era > $out/Era.ndjson
 
-# Export `modules` of a toolchain's own library and diff them against the official exporter.
+# Export `modules` of a toolchain's own library and diff them, and their keys, against the official
+# exporter.
 conform toolchain exporter +modules="Init":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -50,6 +51,8 @@ conform toolchain exporter +modules="Init":
         ELAN_TOOLCHAIN={{toolchain}} LEAN_PATH=$lib {{exporter}} $m > $tmp/$m.ref.ndjson
         ./target/release/olean-export $m -L $lib -q -o $tmp/$m.ndjson
         ./target/release/olean-export compare $tmp/$m.ndjson $tmp/$m.ref.ndjson
+        diff <(./target/release/olean-export keys $tmp/$m.ndjson | sort) \
+            <(./target/release/olean-export keys $tmp/$m.ref.ndjson | sort) > /dev/null || { echo "$m: keys differ"; exit 1; }
     done
     rm -r $tmp
 

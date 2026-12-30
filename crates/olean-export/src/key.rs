@@ -9,8 +9,9 @@ use crate::{
     error::{corrupt, Result},
     record::{Decl, Head, Record, Safety, Sink, Table},
 };
-use olean_core::{Hints, Ix};
+use olean_core::{internal::hash, Hints, Ix};
 use rustc_hash::FxHashMap;
+use std::borrow::Cow;
 
 pub type Key = [u8; 32];
 
@@ -269,7 +270,29 @@ impl Keys {
         self.level_of.push(i);
     }
 
+    /// `Lean.Name.hash`
+    fn hash(&self, n: Ix) -> u64 {
+        match &self.names[n as usize] {
+            Name::Anon => hash::ANON,
+            Name::Str(p, s) => hash::str(self.hash(*p), s),
+            Name::Num(p, i) => hash::num(self.hash(*p), *i),
+        }
+    }
+
+    /// `d` with its recursors in the order of `lean4export`, whatever order they came in.
+    fn canonical<'d>(&self, d: &'d Decl) -> Cow<'d, Decl> {
+        let mut d = Cow::Borrowed(d);
+        if matches!(&*d, Decl::Inductive { recs, .. } if recs.len() > 1) {
+            if let Decl::Inductive { recs, .. } = d.to_mut() {
+                recs.sort_by_cached_key(|r| self.hash(self.name_of[r.head.name as usize]));
+            }
+        }
+        d
+    }
+
     fn unit(&mut self, d: &Decl) -> Result<()> {
+        self.check(d)?;
+        let d = &*self.canonical(d);
         let members: Vec<&Head> = match d {
             Decl::Axiom { head, .. }
             | Decl::Def { head, .. }
@@ -287,7 +310,6 @@ impl Keys {
             .iter()
             .map(|h| self.n(h.name))
             .collect::<Result<Vec<_>>>()?;
-        self.check(d)?;
         for h in &members {
             for &p in &h.level_params {
                 let p = self.name_of[p as usize];

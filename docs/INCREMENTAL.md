@@ -59,7 +59,7 @@ For declarations with a value, the value is written before the header record, so
 
 An inductive block writes, for each type: the `ind` header, then `25` with is_rec, num_nested, is_reflexive, num_params, num_indices, then the `all` list and the constructor list as a LEB count of constant refs. An export in format 3.2.0 (Lean 4.38 on) follows with `28` and the bits is_impredicative (1), is_k (2), has_projections (4), has_eta (8), has_large_elim (16), so a key from 3.2.0 differs from the key of the same type in 3.1.0. For each constructor: the `ctor` header, then `26` with cidx, num_params, num_fields, then the inductive's constant ref. For each recursor: the `rec` header, then `27` with num_params, num_indices, num_motives, num_minors, k, rule count, then the `all` list, then per rule the rhs expression, `27` with nfields and the rhs index, and the constructor's constant ref.
 
-A unit's members are numbered types, then constructors, then recursors, in export order, and `own` and `dep` positions use that numbering.
+A unit's members are numbered types, then constructors, then recursors, and `own` and `dep` positions use that numbering. Types and constructors keep their export order. Recursors are sorted by `Lean.Name.hash`, as `lean4export` writes them, whatever order the export has them in.
 
 ## Per-module exports
 

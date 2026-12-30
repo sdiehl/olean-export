@@ -311,7 +311,8 @@ impl Env {
         Ok(())
     }
 
-    /// The mutual block of `base`: its types, their constructors and their recursors.
+    /// The mutual block of `base`: its types, their constructors and their recursors,
+    /// in the order of `lean4export`.
     #[doc(hidden)]
     pub fn family<'e>(&'e self, base: &Const, ind: &'e Inductive) -> Result<Family<'e>> {
         let types = ind
@@ -334,7 +335,7 @@ impl Env {
                 })
             })
             .collect::<Result<Vec<_>>>()?;
-        let recs = self
+        let mut recs = self
             .recursors
             .get(&base.name)
             .map_or(&[][..], Vec::as_slice)
@@ -346,6 +347,7 @@ impl Env {
                 })
             })
             .collect::<Result<Vec<_>>>()?;
+        recs.sort_by_cached_key(|(r, _)| self.names.hash(r.name));
         Ok(Family { types, ctors, recs })
     }
 
