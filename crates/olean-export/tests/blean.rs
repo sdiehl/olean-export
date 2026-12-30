@@ -49,10 +49,10 @@ fn info() {
         assert_eq!(info.is_some(), r.table() == Some(Table::Exprs));
         infos.extend(info);
         if let Record::Decl(Decl::Thm { head, .. } | Decl::Def { head, .. }) = &r {
-            assert_eq!(infos[head.ty as usize].loose_bvar_range, 0);
+            assert_eq!(infos[usize::try_from(head.ty).unwrap()].loose_bvar_range, 0);
         }
     }
-    assert_eq!(infos.len(), counts.exprs as usize);
+    assert_eq!(infos.len(), usize::try_from(counts.exprs).unwrap());
     let mut hashes: Vec<u64> = infos.iter().map(|i| i.hash).collect();
     hashes.sort_unstable();
     hashes.dedup();
@@ -68,6 +68,30 @@ fn truncated() {
     let mut extra = bin;
     extra.push(0);
     assert!(blean::read(&extra, Ndjson::new(Vec::new())).is_err());
+}
+
+/// A wide build reads a narrow file, and a narrow build names the fix for a wide one.
+#[test]
+fn widths() {
+    let (json, bin, counts) = exports("Top");
+    let wide = bin[7] & blean::WIDE != 0;
+    let mut other = bin[..bin.len() - if wide { 24 } else { 12 }].to_vec();
+    other[7] ^= blean::WIDE;
+    for n in [counts.names, counts.levels, counts.exprs] {
+        let mut word = [0; 8];
+        let le = n.to_le_bytes();
+        word[..le.len()].copy_from_slice(&le);
+        other.extend(&word[..if wide { 4 } else { 8 }]);
+    }
+    assert!(blean::sniff(&other));
+    let read = blean::read(&other, Ndjson::new(Vec::new()));
+    if wide {
+        assert_eq!(read.unwrap(), json);
+        assert_eq!(blean::counts(&other).unwrap(), counts);
+    } else {
+        assert!(read.unwrap_err().to_string().contains("wide-ids"));
+        assert!(blean::counts(&other).is_err());
+    }
 }
 
 /// The records only format 3.2.0 has, and `mdata` in the shape the official parser reads.

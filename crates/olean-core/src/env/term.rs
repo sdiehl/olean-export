@@ -39,7 +39,113 @@ pub type NameId = Id<Name>;
 
 pub type LevelId = Id<Level>;
 
+/// The id of an expression: an [`Id`], or 40 bits with the `wide-ids` feature.
+#[cfg(not(feature = "wide-ids"))]
 pub type ExprId = Id<Expr>;
+
+/// The id of an expression. With `wide-ids` it is 40 bits, packed so that [`Expr`] stays
+/// 16 bytes, where the default 32 bits stop a load at four billion distinct terms.
+#[cfg(feature = "wide-ids")]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ExprId([u8; 5]);
+
+#[cfg(all(feature = "wide-ids", not(target_pointer_width = "64")))]
+compile_error!("wide-ids needs a 64-bit target");
+
+#[cfg(feature = "wide-ids")]
+impl ExprId {
+    /// The id as an index, for arrays sized by a table's `bound`.
+    #[must_use]
+    #[allow(clippy::cast_possible_truncation)]
+    pub const fn index(self) -> usize {
+        let [a, b, c, d, e] = self.0;
+        u64::from_le_bytes([a, b, c, d, e, 0, 0, 0]) as usize
+    }
+}
+
+#[cfg(feature = "wide-ids")]
+impl fmt::Debug for ExprId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "#{}", self.index())
+    }
+}
+
+/// The integer an expression id fits in: `u32`, or `u64` with the `wide-ids` feature. The
+/// ids of an export are this wide too.
+#[cfg(not(feature = "wide-ids"))]
+pub type Ix = u32;
+#[cfg(feature = "wide-ids")]
+pub type Ix = u64;
+
+/// How many expressions a load can hold. The decoder's memo keeps an id plus one and a
+/// pending mark in an [`Ix`], so the last two values are not ids.
+#[cfg(not(feature = "wide-ids"))]
+pub(super) const EXPRS: usize = u32::MAX as usize - 1;
+#[cfg(feature = "wide-ids")]
+pub(super) const EXPRS: usize = (1 << 40) - 1;
+
+/// An id as the integer a memo table keeps.
+pub(super) trait Key: Copy {
+    fn raw(self) -> Ix;
+    fn of(i: Ix) -> Self;
+}
+
+#[cfg(not(feature = "wide-ids"))]
+impl<T> Key for Id<T> {
+    fn raw(self) -> Ix {
+        self.0
+    }
+
+    fn of(i: Ix) -> Self {
+        Self::new(i)
+    }
+}
+
+#[cfg(feature = "wide-ids")]
+impl<T> Key for Id<T> {
+    fn raw(self) -> Ix {
+        Ix::from(self.0)
+    }
+
+    fn of(i: Ix) -> Self {
+        Self::new(u32::try_from(i).expect("the id of a name or level"))
+    }
+}
+
+#[cfg(feature = "wide-ids")]
+impl Key for ExprId {
+    fn raw(self) -> Ix {
+        self.index() as Ix
+    }
+
+    /// `i` is below [`EXPRS`], which the table checks before it hands out an id.
+    fn of(i: Ix) -> Self {
+        let [a, b, c, d, e, ..] = i.to_le_bytes();
+        Self([a, b, c, d, e])
+    }
+}
+
+/// Hash two ids at once.
+#[cfg(not(feature = "wide-ids"))]
+fn pair<H: Hasher>(h: &mut H, a: impl Key, b: impl Key) {
+    h.write_u64(u64::from(a.raw()) << 32 | u64::from(b.raw()));
+}
+
+#[cfg(feature = "wide-ids")]
+fn pair<H: Hasher>(h: &mut H, a: impl Key, b: impl Key) {
+    h.write_u64(a.raw());
+    h.write_u64(b.raw());
+}
+
+#[cfg(not(feature = "wide-ids"))]
+fn single<H: Hasher>(h: &mut H, a: impl Key) {
+    h.write_u32(a.raw());
+}
+
+#[cfg(feature = "wide-ids")]
+fn single<H: Hasher>(h: &mut H, a: impl Key) {
+    h.write_u64(a.raw());
+}
 
 /// The universe levels of a constant, interned so that a `Const` node holds only an id.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -125,7 +231,6 @@ impl Eq for Expr {}
 
 impl Hash for Expr {
     fn hash<H: Hasher>(&self, h: &mut H) {
-        let pack = |a: u32, b: u32| u64::from(a) << 32 | u64::from(b);
         match self {
             Self::BVar(i) => h.write_u64(*i),
             Self::Sort(l) => h.write_u32(l.0),
@@ -133,16 +238,16 @@ impl Hash for Expr {
                 h.write_u32(n.0);
                 h.write_u32(us.0);
             }
-            Self::App(f, a) => h.write_u64(pack(f.0, a.0)),
-            Self::Lam(_, t, b, _) | Self::Pi(_, t, b, _) => h.write_u64(pack(t.0, b.0)),
+            Self::App(f, a) => pair(h, *f, *a),
+            Self::Lam(_, t, b, _) | Self::Pi(_, t, b, _) => pair(h, *t, *b),
             Self::Let(l) => {
-                h.write_u64(pack(l.1 .0, l.2 .0));
-                h.write_u32(l.3 .0);
+                pair(h, l.1, l.2);
+                single(h, l.3);
             }
             Self::Nat(v) | Self::Str(v) => h.write(v.as_bytes()),
             Self::Bytes(v) => h.write(v),
             Self::Proj(n, i, x) => {
-                h.write_u64(pack(n.0, x.0));
+                pair(h, *n, *x);
                 h.write_u64(u64::from(*i));
             }
         }

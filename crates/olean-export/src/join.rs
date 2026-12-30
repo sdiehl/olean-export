@@ -4,15 +4,15 @@ use crate::{
     blean::{self, Blean},
     error::{corrupt, json, Result},
     ndjson::{self, Ndjson},
-    record::{Counts, Record, Sink, Table},
+    record::{too_many, Counts, Record, Sink, Table},
     Exporter,
 };
-use olean_core::Env;
+use olean_core::{Env, Ix};
 use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde_json::Value;
 use std::{
-    cell::OnceCell,
+    cell::{Cell, OnceCell},
     fs::File,
     io::{BufWriter, Write},
     path::{Path, PathBuf},
@@ -198,34 +198,41 @@ struct Shift<'s, S> {
     next: Counts,
     names: &'s mut Vec<u128>,
     declared: &'s mut FxHashSet<u128>,
+    /// Set when a shifted id did not fit, since [`Record::map_ids`] cannot fail.
+    overflow: Cell<bool>,
 }
 
 impl<S: Sink> Shift<'_, S> {
-    fn name(&mut self, pre: u32, tag: u8, last: &[u8]) {
+    fn name(&mut self, pre: Ix, tag: u8, last: &[u8]) {
         self.names.push(named(self.names[pre as usize], tag, last));
     }
 
-    const fn id(&self, t: Table, i: u32) -> u32 {
-        match t {
-            Table::Names if i > 0 => self.base.names + i - 1,
-            Table::Levels if i > 0 => self.base.levels + i - 1,
-            Table::Exprs => self.base.exprs + i,
-            _ => i,
-        }
+    fn id(&self, t: Table, i: Ix) -> Ix {
+        let shifted = match t {
+            Table::Names if i > 0 => self.base.names.checked_add(i - 1),
+            Table::Levels if i > 0 => self.base.levels.checked_add(i - 1),
+            Table::Exprs => self.base.exprs.checked_add(i),
+            _ => Some(i),
+        };
+        shifted.unwrap_or_else(|| {
+            self.overflow.set(true);
+            0
+        })
     }
 }
 
 impl<S: Sink> Sink for &mut Shift<'_, S> {
     type Output = ();
 
-    fn record(&mut self, id: Option<u32>, r: &Record<'_>) -> Result<()> {
+    fn record(&mut self, id: Option<Ix>, r: &Record<'_>) -> Result<()> {
         match r {
             Record::Meta(_) => Ok(()),
             Record::End(c) => {
+                let add = |base: Ix, n: Ix| base.checked_add(n).ok_or_else(too_many);
                 self.next = Counts {
-                    names: self.base.names + c.names - 1,
-                    levels: self.base.levels + c.levels - 1,
-                    exprs: self.base.exprs + c.exprs,
+                    names: add(self.base.names, c.names.saturating_sub(1))?,
+                    levels: add(self.base.levels, c.levels.saturating_sub(1))?,
+                    exprs: add(self.base.exprs, c.exprs)?,
                 };
                 Ok(())
             }
@@ -236,6 +243,9 @@ impl<S: Sink> Sink for &mut Shift<'_, S> {
                     (Some(i), Some(t)) => Some(self.id(t, i)),
                     (id, _) => id,
                 };
+                if self.overflow.get() {
+                    return Err(too_many());
+                }
                 match &r {
                     Record::NameStr { pre, str } => self.name(*pre, 0, str.as_bytes()),
                     Record::NameNum { pre, i } => self.name(*pre, 1, &i.to_le_bytes()),
@@ -289,7 +299,7 @@ struct Declared {
 impl Sink for Declared {
     type Output = Vec<Option<u128>>;
 
-    fn record(&mut self, _: Option<u32>, r: &Record<'_>) -> Result<()> {
+    fn record(&mut self, _: Option<Ix>, r: &Record<'_>) -> Result<()> {
         match r {
             Record::NameStr { pre, str } => {
                 let h = named(self.names[*pre as usize], 0, str.as_bytes());
@@ -355,6 +365,7 @@ fn pour<S: Sink>(files: &[&[u8]], order: &[usize], sink: &mut S) -> Result<Count
             next,
             names: &mut names,
             declared: &mut declared,
+            overflow: Cell::new(false),
         };
         read(files[i], &mut shift)?;
         next = shift.next;
@@ -533,4 +544,31 @@ fn split_with<S: Sink<Output = Out>>(
     }
     ex.finish()?.flush()?;
     Ok(paths)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shifted_ids_past_the_last_fail() {
+        let mut sink = Declared {
+            names: vec![0],
+            decls: Vec::new(),
+        };
+        let base = Counts {
+            exprs: Ix::MAX,
+            ..Counts::default()
+        };
+        let mut shift = Shift {
+            sink: &mut sink,
+            base,
+            next: base,
+            names: &mut vec![0],
+            declared: &mut FxHashSet::default(),
+            overflow: Cell::new(false),
+        };
+        assert!((&mut shift).record(Some(0), &Record::BVar(0)).is_ok());
+        assert!((&mut shift).record(Some(1), &Record::BVar(1)).is_err());
+    }
 }

@@ -12,7 +12,7 @@ use crate::{
     record::{Decl, Head, IndCtor, IndRec, IndRule, IndType, Record, Sink, Table},
 };
 use hashbrown::{hash_table::Entry, HashTable};
-use olean_core::internal::escape;
+use olean_core::{internal::escape, Ix};
 use parking_lot::Mutex;
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
 use std::{cell::Cell, hash::BuildHasher, mem, thread};
@@ -21,23 +21,23 @@ use std::{cell::Cell, hash::BuildHasher, mem, thread};
 enum Key {
     Anon,
     Zero,
-    NameStr(u32, Box<str>),
-    NameNum(u32, u64),
-    Succ(u32),
-    Max(u32, u32),
-    IMax(u32, u32),
-    Param(u32),
+    NameStr(Ix, Box<str>),
+    NameNum(Ix, u64),
+    Succ(Ix),
+    Max(Ix, Ix),
+    IMax(Ix, Ix),
+    Param(Ix),
     BVar(u64),
-    Sort(u32),
-    Const(u32, Box<[u32]>),
-    App(u32, u32),
-    Lam(u32, u32),
-    Pi(u32, u32),
-    Let(u32, u32, u32, bool),
+    Sort(Ix),
+    Const(Ix, Box<[Ix]>),
+    App(Ix, Ix),
+    Lam(Ix, Ix),
+    Pi(Ix, Ix),
+    Let(Ix, Ix, Ix, bool),
     Nat(Box<str>),
     Str(Box<str>),
     Bytes(Box<[u8]>),
-    Proj(u32, u64, u32),
+    Proj(Ix, u64, Ix),
 }
 
 const SHARDS: usize = 256;
@@ -45,7 +45,7 @@ const SHARDS: usize = 256;
 #[derive(Debug, Default)]
 struct Shard {
     nodes: Vec<Key>,
-    index: HashTable<u32>,
+    index: HashTable<Ix>,
 }
 
 /// The shared table, sharded so both streams can intern at once. Node `i` lives in shard
@@ -58,7 +58,7 @@ impl Canon {
         Self((0..SHARDS).map(|_| Mutex::default()).collect())
     }
 
-    fn intern(&self, k: Key) -> u32 {
+    fn intern(&self, k: Key) -> Ix {
         let h = FxBuildHasher.hash_one(&k);
         let s = (h.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 56) as usize % SHARDS;
         let mut shard = self.0[s].lock();
@@ -70,23 +70,23 @@ impl Canon {
         ) {
             Entry::Occupied(e) => *e.get(),
             Entry::Vacant(e) => {
-                let i = u32::try_from(nodes.len()).expect("table overflow");
+                let i = Ix::try_from(nodes.len()).expect("table overflow");
                 nodes.push(k);
                 e.insert(i);
                 i
             }
         };
         drop(shard);
-        u32::try_from(local as usize * SHARDS + s).expect("table overflow")
+        Ix::try_from(local as usize * SHARDS + s).expect("table overflow")
     }
 
-    fn get(&self, n: u32) -> Key {
+    fn get(&self, n: Ix) -> Key {
         let n = n as usize;
         self.0[n % SHARDS].lock().nodes[n / SHARDS].clone()
     }
 
-    fn name(&self, n: u32) -> String {
-        let join = |p: u32, s: &str| match self.get(p) {
+    fn name(&self, n: Ix) -> String {
+        let join = |p: Ix, s: &str| match self.get(p) {
             Key::Anon => s.to_string(),
             _ => format!("{}.{s}", self.name(p)),
         };
@@ -101,14 +101,14 @@ impl Canon {
 /// One stream's ids mapped into the shared table, and its declarations by first name.
 struct Side<'c> {
     canon: &'c Canon,
-    names: Vec<u32>,
-    levels: Vec<u32>,
-    exprs: Vec<u32>,
-    decls: FxHashMap<u32, Decl>,
-    dups: Vec<u32>,
+    names: Vec<Ix>,
+    levels: Vec<Ix>,
+    exprs: Vec<Ix>,
+    decls: FxHashMap<Ix, Decl>,
+    dups: Vec<Ix>,
     count: usize,
     /// The first reference to an id not yet defined, if any.
-    dangling: Cell<Option<u32>>,
+    dangling: Cell<Option<Ix>>,
 }
 
 impl<'c> Side<'c> {
@@ -127,26 +127,26 @@ impl<'c> Side<'c> {
         }
     }
 
-    fn id(&self, table: &[u32], i: u32) -> u32 {
+    fn id(&self, table: &[Ix], i: Ix) -> Ix {
         table.get(i as usize).copied().unwrap_or_else(|| {
             self.dangling.set(self.dangling.get().or(Some(i)));
             0
         })
     }
 
-    fn n(&self, i: u32) -> u32 {
+    fn n(&self, i: Ix) -> Ix {
         self.id(&self.names, i)
     }
 
-    fn ns(&self, is: &[u32]) -> Vec<u32> {
+    fn ns(&self, is: &[Ix]) -> Vec<Ix> {
         is.iter().map(|&i| self.n(i)).collect()
     }
 
-    fn l(&self, i: u32) -> u32 {
+    fn l(&self, i: Ix) -> Ix {
         self.id(&self.levels, i)
     }
 
-    fn e(&self, i: u32) -> u32 {
+    fn e(&self, i: Ix) -> Ix {
         self.id(&self.exprs, i)
     }
 
@@ -259,7 +259,7 @@ impl Side<'_> {
 impl Sink for &mut Side<'_> {
     type Output = ();
 
-    fn record(&mut self, _: Option<u32>, r: &Record<'_>) -> Result<()> {
+    fn record(&mut self, _: Option<Ix>, r: &Record<'_>) -> Result<()> {
         let key = match r {
             Record::Meta(_) | Record::End(_) => return Ok(()),
             Record::Decl(d) => {
@@ -322,7 +322,7 @@ impl Sink for &mut Side<'_> {
     }
 }
 
-fn first(d: &Decl) -> u32 {
+fn first(d: &Decl) -> Ix {
     match d {
         Decl::Axiom { head, .. }
         | Decl::Def { head, .. }
@@ -375,7 +375,7 @@ impl Diff {
     }
 }
 
-type Loaded = (FxHashMap<u32, Decl>, usize, Vec<u32>);
+type Loaded = (FxHashMap<Ix, Decl>, usize, Vec<Ix>);
 
 fn load_both(canon: &Canon, a: &[u8], b: &[u8]) -> Result<(Loaded, Loaded)> {
     let side = |bytes: &[u8]| {
@@ -395,7 +395,7 @@ fn load_both(canon: &Canon, a: &[u8], b: &[u8]) -> Result<(Loaded, Loaded)> {
     Ok((ra?, rb?))
 }
 
-fn sorted(canon: &Canon, ks: impl Iterator<Item = u32>) -> Vec<String> {
+fn sorted(canon: &Canon, ks: impl Iterator<Item = Ix>) -> Vec<String> {
     let mut v: Vec<String> = ks.map(|k| canon.name(k)).collect();
     v.sort_unstable();
     v
@@ -452,7 +452,7 @@ pub struct Drift {
     pub targets: Vec<(String, Verdict)>,
 }
 
-const PROOF: u32 = u32::MAX;
+const PROOF: Ix = Ix::MAX;
 
 /// `d` with the values of theorems and opaques left out, which nothing else can unfold.
 fn stated(d: &Decl) -> Decl {
@@ -481,7 +481,7 @@ fn shape(d: &Decl) -> Option<Decl> {
 
 /// What a declaration's statement mentions: every term but the values of theorems and
 /// opaques.
-fn statement_terms(d: &Decl) -> Vec<u32> {
+fn statement_terms(d: &Decl) -> Vec<Ix> {
     match d {
         Decl::Axiom { head, .. }
         | Decl::Quot { head, .. }
@@ -499,7 +499,7 @@ fn statement_terms(d: &Decl) -> Vec<u32> {
 }
 
 /// The first names of the declarations the statement of `t` rests on, `t` included.
-fn statement_cone(canon: &Canon, decls: &FxHashMap<u32, Decl>, t: u32) -> Vec<u32> {
+fn statement_cone(canon: &Canon, decls: &FxHashMap<Ix, Decl>, t: Ix) -> Vec<Ix> {
     let mut owner = FxHashMap::default();
     for (&k, d) in decls {
         if let Decl::Inductive { types, ctors, recs } = d {
@@ -513,7 +513,7 @@ fn statement_cone(canon: &Canon, decls: &FxHashMap<u32, Decl>, t: u32) -> Vec<u3
             });
         }
     }
-    let first = |n: u32| owner.get(&n).copied().unwrap_or(n);
+    let first = |n: Ix| owner.get(&n).copied().unwrap_or(n);
     let (mut out, mut seen, mut exprs) = (Vec::new(), FxHashSet::default(), FxHashSet::default());
     let mut todo = vec![t];
     while let Some(c) = todo.pop() {
@@ -561,8 +561,8 @@ pub fn drift(a: &[u8], b: &[u8], targets: &[String]) -> Result<Drift> {
             d.statements.push((canon.name(*k), what(x, y)));
         }
     }
-    let gone = |from: &FxHashMap<u32, Decl>, to: &FxHashMap<u32, Decl>| {
-        let mut by: FxHashMap<Option<Vec<u8>>, Vec<u32>> = FxHashMap::default();
+    let gone = |from: &FxHashMap<Ix, Decl>, to: &FxHashMap<Ix, Decl>| {
+        let mut by: FxHashMap<Option<Vec<u8>>, Vec<Ix>> = FxHashMap::default();
         for (k, x) in from.iter().filter(|(k, _)| !to.contains_key(k)) {
             let s = shape(x).and_then(|s| postcard::to_allocvec(&s).ok());
             by.entry(s).or_default().push(*k);
@@ -587,10 +587,10 @@ pub fn drift(a: &[u8], b: &[u8], targets: &[String]) -> Result<Drift> {
     d.proofs.sort_unstable();
     d.statements.sort_unstable();
     d.renamed.sort_unstable();
-    let names: FxHashMap<String, u32> = da.keys().map(|&k| (canon.name(k), k)).collect();
+    let names: FxHashMap<String, Ix> = da.keys().map(|&k| (canon.name(k), k)).collect();
     for t in targets {
         let v = names.get(t).map_or(Verdict::Missing, |&k| {
-            let changed: Vec<u32> = statement_cone(&canon, &da, k)
+            let changed: Vec<Ix> = statement_cone(&canon, &da, k)
                 .into_iter()
                 .filter(|c| match (da.get(c), db.get(c)) {
                     (Some(x), Some(y)) => stated(x) != stated(y),

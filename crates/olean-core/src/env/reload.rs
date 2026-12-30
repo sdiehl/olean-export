@@ -2,7 +2,7 @@ use super::{
     decode::{decode_all, Module},
     discover_all,
     table::{SharedExprs, Table, Tables},
-    term::NameId,
+    term::{Ix, NameId},
     Env,
 };
 use crate::{
@@ -52,7 +52,7 @@ pub(super) struct Live {
     pub(super) search: Vec<PathBuf>,
     pub(super) roots: Vec<String>,
     pub(super) jobs: usize,
-    pub(super) index: Vec<HashTable<u32>>,
+    pub(super) index: Vec<HashTable<Ix>>,
     pub(super) ranks: Vec<Vec<u32>>,
     pub(super) loaded: Vec<Loaded>,
 }

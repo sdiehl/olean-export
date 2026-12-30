@@ -5,9 +5,9 @@
 //! and field order are part of the format and must not change. [`IndType::flags`] is the
 //! one field outside it, which blean writes after the record.
 
-use crate::error::Result;
+use crate::error::{corrupt, Error, Result};
 pub use olean_core::IndFlags;
-use olean_core::{Binder, Hints, QuotKind};
+use olean_core::{Binder, Hints, Ix, QuotKind};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
@@ -18,47 +18,47 @@ pub enum Record<'a> {
     /// The `meta` object as JSON. Always first.
     Meta(#[serde(borrow)] Cow<'a, str>),
     NameStr {
-        pre: u32,
+        pre: Ix,
         #[serde(borrow)]
         str: Cow<'a, str>,
     },
     NameNum {
-        pre: u32,
+        pre: Ix,
         i: u64,
     },
-    Succ(u32),
-    Max(u32, u32),
-    IMax(u32, u32),
-    Param(u32),
+    Succ(Ix),
+    Max(Ix, Ix),
+    IMax(Ix, Ix),
+    Param(Ix),
     BVar(u64),
-    Sort(u32),
+    Sort(Ix),
     Const {
-        name: u32,
-        us: Vec<u32>,
+        name: Ix,
+        us: Vec<Ix>,
     },
     App {
-        fun: u32,
-        arg: u32,
+        fun: Ix,
+        arg: Ix,
     },
     Lam(Binding),
     Pi(Binding),
     Let {
-        name: u32,
-        ty: u32,
-        value: u32,
-        body: u32,
+        name: Ix,
+        ty: Ix,
+        value: Ix,
+        body: Ix,
         nondep: bool,
     },
     /// Decimal digits.
     Nat(#[serde(borrow)] Cow<'a, str>),
     Str(#[serde(borrow)] Cow<'a, str>),
     Proj {
-        type_name: u32,
+        type_name: Ix,
         idx: u64,
-        struct_: u32,
+        struct_: Ix,
     },
     /// lean4export's metadata wrapper, which kernels read as the wrapped term.
-    MData(u32),
+    MData(Ix),
     Decl(Decl),
     /// Always last.
     End(Counts),
@@ -69,21 +69,21 @@ pub enum Record<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Binding {
     pub info: Binder,
-    pub name: u32,
-    pub ty: u32,
-    pub body: u32,
+    pub name: Ix,
+    pub ty: Ix,
+    pub body: Ix,
 }
 
 /// Records written so far for each table, which is also the next id each hands out. Fixed
-/// width on the wire, so a blean file ends with these as three little-endian `u32`s.
+/// width on the wire, so a blean file ends with these as three little-endian integers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Counts {
     #[serde(with = "postcard::fixint::le")]
-    pub names: u32,
+    pub names: Ix,
     #[serde(with = "postcard::fixint::le")]
-    pub levels: u32,
+    pub levels: Ix,
     #[serde(with = "postcard::fixint::le")]
-    pub exprs: u32,
+    pub exprs: Ix,
 }
 
 impl Default for Counts {
@@ -111,10 +111,10 @@ impl Record<'_> {
 
 impl Record<'_> {
     /// Rewrite every id the record refers to with `f`, given the table it points into.
-    pub fn map_ids(&mut self, f: &impl Fn(Table, u32) -> u32) {
-        let n = |x: &mut u32| *x = f(Table::Names, *x);
-        let l = |x: &mut u32| *x = f(Table::Levels, *x);
-        let e = |x: &mut u32| *x = f(Table::Exprs, *x);
+    pub fn map_ids(&mut self, f: &impl Fn(Table, Ix) -> Ix) {
+        let n = |x: &mut Ix| *x = f(Table::Names, *x);
+        let l = |x: &mut Ix| *x = f(Table::Levels, *x);
+        let e = |x: &mut Ix| *x = f(Table::Exprs, *x);
         let head = |h: &mut Head| {
             n(&mut h.name);
             h.level_params.iter_mut().for_each(n);
@@ -228,16 +228,30 @@ pub enum Table {
     Exprs,
 }
 
+/// The error for an export with more records of one kind than ids.
+pub(crate) fn too_many() -> Error {
+    corrupt(if size_of::<Ix>() == 4 {
+        "more than 2^32 names, levels or expressions: export a cone or per module, or build with wide-ids"
+    } else {
+        "more names, levels or expressions than 64-bit ids"
+    })
+}
+
 impl Counts {
-    /// Take the id of `r` if it defines a name, level or expression.
-    pub fn assign(&mut self, r: &Record<'_>) -> Option<u32> {
-        let next = match r.table()? {
+    /// Take the id of `r` if it defines a name, level or expression. Fails rather than
+    /// wrap once a table is past the `Ix` ids of the format.
+    pub fn assign(&mut self, r: &Record<'_>) -> Result<Option<Ix>> {
+        let Some(table) = r.table() else {
+            return Ok(None);
+        };
+        let next = match table {
             Table::Names => &mut self.names,
             Table::Levels => &mut self.levels,
             Table::Exprs => &mut self.exprs,
         };
-        *next += 1;
-        Some(*next - 1)
+        let id = *next;
+        *next = id.checked_add(1).ok_or_else(too_many)?;
+        Ok(Some(id))
     }
 }
 
@@ -251,9 +265,9 @@ pub enum Safety {
 /// The fields every declaration starts with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Head {
-    pub name: u32,
-    pub level_params: Vec<u32>,
-    pub ty: u32,
+    pub name: Ix,
+    pub level_params: Vec<Ix>,
+    pub ty: Ix,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -262,25 +276,25 @@ pub enum Decl {
     Axiom {
         head: Head,
         is_unsafe: bool,
-        all: Option<Vec<u32>>,
+        all: Option<Vec<Ix>>,
     },
     Def {
         head: Head,
-        value: u32,
+        value: Ix,
         hints: Hints,
         safety: Safety,
-        all: Vec<u32>,
+        all: Vec<Ix>,
     },
     Thm {
         head: Head,
-        value: u32,
-        all: Vec<u32>,
+        value: Ix,
+        all: Vec<Ix>,
     },
     Opaque {
         head: Head,
-        value: u32,
+        value: Ix,
         is_unsafe: bool,
-        all: Option<Vec<u32>>,
+        all: Option<Vec<Ix>>,
     },
     Quot {
         head: Head,
@@ -296,7 +310,7 @@ pub enum Decl {
 impl Decl {
     /// The declared name, the first type's for an inductive block.
     #[must_use]
-    pub fn name(&self) -> Option<u32> {
+    pub fn name(&self) -> Option<Ix> {
         match self {
             Self::Axiom { head, .. }
             | Self::Def { head, .. }
@@ -314,8 +328,8 @@ pub struct IndType {
     pub is_unsafe: bool,
     pub num_params: u64,
     pub num_indices: u64,
-    pub all: Vec<u32>,
-    pub ctors: Vec<u32>,
+    pub all: Vec<Ix>,
+    pub ctors: Vec<Ix>,
     pub num_nested: u64,
     pub is_rec: bool,
     /// Not written from format 3.2.0 on.
@@ -329,7 +343,7 @@ pub struct IndType {
 pub struct IndCtor {
     pub head: Head,
     pub is_unsafe: bool,
-    pub induct: u32,
+    pub induct: Ix,
     pub cidx: u64,
     pub num_params: u64,
     pub num_fields: u64,
@@ -339,7 +353,7 @@ pub struct IndCtor {
 pub struct IndRec {
     pub head: Head,
     pub is_unsafe: bool,
-    pub all: Vec<u32>,
+    pub all: Vec<Ix>,
     pub num_params: u64,
     pub num_indices: u64,
     pub num_motives: u64,
@@ -350,15 +364,15 @@ pub struct IndRec {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IndRule {
-    pub ctor: u32,
+    pub ctor: Ix,
     pub nfields: u64,
-    pub rhs: u32,
+    pub rhs: Ix,
 }
 
 /// A destination for records. `id` is the id `r` defines, if it defines a name, level or
 /// expression; ids count from where the stream started, also across a resumed export.
 pub trait Sink {
     type Output;
-    fn record(&mut self, id: Option<u32>, r: &Record<'_>) -> Result<()>;
+    fn record(&mut self, id: Option<Ix>, r: &Record<'_>) -> Result<()>;
     fn finish(self) -> Result<Self::Output>;
 }

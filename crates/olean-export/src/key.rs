@@ -9,7 +9,7 @@ use crate::{
     error::{corrupt, Result},
     record::{Decl, Head, Record, Safety, Sink, Table},
 };
-use olean_core::Hints;
+use olean_core::{Hints, Ix};
 use rustc_hash::FxHashMap;
 
 pub type Key = [u8; 32];
@@ -59,30 +59,30 @@ mod tag {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum Name {
     Anon,
-    Str(u32, Box<str>),
-    Num(u32, u64),
+    Str(Ix, Box<str>),
+    Num(Ix, u64),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Level {
     Zero,
-    Succ(u32),
-    Max(u32, u32),
-    IMax(u32, u32),
-    Param(u32),
+    Succ(Ix),
+    Max(Ix, Ix),
+    IMax(Ix, Ix),
+    Param(Ix),
 }
 
 /// Children are resolved through `MData`, names and levels are canonical.
 #[derive(Debug)]
 enum Expr {
     Var(u64),
-    Sort(u32),
-    Const(u32, Box<[u32]>),
-    App(u32, u32),
-    Lam(u32, u32),
-    Pi(u32, u32),
-    Let(u32, u32, u32, bool),
-    Proj(u32, u64, u32),
+    Sort(Ix),
+    Const(Ix, Box<[Ix]>),
+    App(Ix, Ix),
+    Lam(Ix, Ix),
+    Pi(Ix, Ix),
+    Let(Ix, Ix, Ix, bool),
+    Proj(Ix, u64, Ix),
     Nat(Box<[u8]>),
     Str(Box<str>),
     Bytes(Box<[u8]>),
@@ -92,14 +92,14 @@ enum Expr {
 #[derive(Debug)]
 pub struct Keys {
     names: Vec<Name>,
-    name_ids: FxHashMap<Name, u32>,
-    name_of: Vec<u32>,
+    name_ids: FxHashMap<Name, Ix>,
+    name_of: Vec<Ix>,
     levels: Vec<Level>,
-    level_ids: FxHashMap<Level, u32>,
-    level_of: Vec<u32>,
+    level_ids: FxHashMap<Level, Ix>,
+    level_of: Vec<Ix>,
     exprs: Vec<Expr>,
-    expr_of: Vec<u32>,
-    decls: FxHashMap<u32, (Option<Key>, u32)>,
+    expr_of: Vec<Ix>,
+    decls: FxHashMap<Ix, (Option<Key>, u32)>,
     out: Vec<Keyed>,
 }
 
@@ -131,48 +131,48 @@ impl Keys {
         Self::default()
     }
 
-    fn name(&mut self, n: Name) -> u32 {
+    fn name(&mut self, n: Name) -> Ix {
         if let Some(&i) = self.name_ids.get(&n) {
             return i;
         }
-        let i = u32::try_from(self.names.len()).expect("name count");
+        let i = Ix::try_from(self.names.len()).expect("name count");
         self.names.push(n.clone());
         self.name_ids.insert(n, i);
         i
     }
 
-    fn level(&mut self, l: Level) -> u32 {
+    fn level(&mut self, l: Level) -> Ix {
         if let Some(&i) = self.level_ids.get(&l) {
             return i;
         }
-        let i = u32::try_from(self.levels.len()).expect("level count");
+        let i = Ix::try_from(self.levels.len()).expect("level count");
         self.levels.push(l);
         self.level_ids.insert(l, i);
         i
     }
 
-    fn n(&self, i: u32) -> Result<u32> {
+    fn n(&self, i: Ix) -> Result<Ix> {
         self.name_of
             .get(i as usize)
             .copied()
             .ok_or_else(|| corrupt("keys: unknown name id"))
     }
 
-    fn l(&self, i: u32) -> Result<u32> {
+    fn l(&self, i: Ix) -> Result<Ix> {
         self.level_of
             .get(i as usize)
             .copied()
             .ok_or_else(|| corrupt("keys: unknown level id"))
     }
 
-    fn e(&self, i: u32) -> Result<u32> {
+    fn e(&self, i: Ix) -> Result<Ix> {
         self.expr_of
             .get(i as usize)
             .copied()
             .ok_or_else(|| corrupt("keys: unknown expression id"))
     }
 
-    fn dotted(&self, n: u32) -> String {
+    fn dotted(&self, n: Ix) -> String {
         let (pre, last) = match &self.names[n as usize] {
             Name::Anon => return String::new(),
             Name::Str(p, s) => (*p, s.to_string()),
@@ -185,7 +185,7 @@ impl Keys {
     }
 
     fn push_expr(&mut self, x: Expr) {
-        let i = u32::try_from(self.exprs.len()).expect("expression count");
+        let i = Ix::try_from(self.exprs.len()).expect("expression count");
         self.exprs.push(x);
         self.expr_of.push(i);
     }
@@ -315,7 +315,7 @@ impl Keys {
 impl Sink for &mut Keys {
     type Output = ();
 
-    fn record(&mut self, _: Option<u32>, r: &Record<'_>) -> Result<()> {
+    fn record(&mut self, _: Option<Ix>, r: &Record<'_>) -> Result<()> {
         self.take(r)
     }
 
@@ -351,16 +351,16 @@ fn nat_le(digits: &str) -> Result<Vec<u8>> {
 /// The encoding of one unit. `None` stands for a unit without a key.
 struct Enc<'k> {
     k: &'k Keys,
-    own: &'k [u32],
+    own: &'k [Ix],
     buf: Vec<u8>,
-    names: FxHashMap<u32, u32>,
-    levels: FxHashMap<u32, u32>,
-    exprs: FxHashMap<u32, u32>,
-    next: u32,
+    names: FxHashMap<Ix, Ix>,
+    levels: FxHashMap<Ix, Ix>,
+    exprs: FxHashMap<Ix, Ix>,
+    next: Ix,
 }
 
 impl<'k> Enc<'k> {
-    fn new(k: &'k Keys, own: &'k [u32]) -> Self {
+    fn new(k: &'k Keys, own: &'k [Ix]) -> Self {
         Self {
             k,
             own,
@@ -392,7 +392,7 @@ impl<'k> Enc<'k> {
         }
     }
 
-    fn name(&mut self, n: u32) -> u64 {
+    fn name(&mut self, n: Ix) -> u64 {
         if let Some(&i) = self.names.get(&n) {
             return i.into();
         }
@@ -409,12 +409,12 @@ impl<'k> Enc<'k> {
                 self.buf.extend_from_slice(&i.to_le_bytes());
             }
         }
-        let i = u32::try_from(self.names.len()).expect("name count");
+        let i = Ix::try_from(self.names.len()).expect("name count");
         self.names.insert(n, i);
         i.into()
     }
 
-    fn level(&mut self, l: u32) -> u64 {
+    fn level(&mut self, l: Ix) -> u64 {
         if let Some(&i) = self.levels.get(&l) {
             return i.into();
         }
@@ -437,12 +437,12 @@ impl<'k> Enc<'k> {
                 self.record(tag::PARAM, &[n]);
             }
         }
-        let i = u32::try_from(self.levels.len()).expect("level count");
+        let i = Ix::try_from(self.levels.len()).expect("level count");
         self.levels.insert(l, i);
         i.into()
     }
 
-    fn konst(&mut self, n: u32) -> Option<()> {
+    fn konst(&mut self, n: Ix) -> Option<()> {
         if let Some(off) = self.own.iter().position(|&o| o == n) {
             self.record(tag::OWN, &[off as u64]);
         } else {
@@ -454,7 +454,7 @@ impl<'k> Enc<'k> {
         Some(())
     }
 
-    fn konsts(&mut self, ns: &[u32]) -> Option<()> {
+    fn konsts(&mut self, ns: &[Ix]) -> Option<()> {
         self.u64(ns.len() as u64);
         ns.iter()
             .try_for_each(|&n| self.konst(self.k.name_of[n as usize]))
@@ -465,7 +465,7 @@ impl<'k> Enc<'k> {
         (self.next - 1).into()
     }
 
-    fn expr(&mut self, e: u32) -> Option<u64> {
+    fn expr(&mut self, e: Ix) -> Option<u64> {
         let k = self.k;
         if let Expr::Var(i) = k.exprs[e as usize] {
             self.record(tag::VAR, &[i]);
@@ -550,7 +550,7 @@ impl<'k> Enc<'k> {
         Some(())
     }
 
-    fn value(&mut self, t: u8, h: &Head, v: u32) -> Option<()> {
+    fn value(&mut self, t: u8, h: &Head, v: Ix) -> Option<()> {
         let v = self.expr(self.k.expr_of[v as usize])?;
         self.info(t, h)?;
         self.u64(v);

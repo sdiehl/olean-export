@@ -1,3 +1,11 @@
+#![cfg_attr(
+    feature = "wide-ids",
+    allow(
+        clippy::cast_possible_truncation,
+        clippy::useless_conversion,
+        reason = "ids are u64 and the target is 64-bit"
+    )
+)]
 use clap::{Parser, Subcommand, ValueEnum};
 use indicatif::{HumanBytes, HumanCount, ProgressBar, ProgressDrawTarget, ProgressStyle};
 use olean_export::{

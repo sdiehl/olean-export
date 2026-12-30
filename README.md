@@ -25,6 +25,8 @@ cargo install olean-export
 
 Add `--features mimalloc` to build with the mimalloc allocator.
 
+An export holds up to 2^32 names, levels and expressions each. Add `--features wide-ids` for one past that many expressions: ids become 64-bit, up to 2^40 distinct expressions load at once, and blean files are marked as wide (see [docs/BLEAN.md](docs/BLEAN.md)). NDJSON output is the same either way.
+
 Releases also ship prebuilt binaries for Linux (x86_64, arm64, static musl) and macOS (arm64, x86_64), built with mimalloc. `cargo binstall olean-export` fetches the one for your platform.
 
 ## Example

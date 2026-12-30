@@ -15,6 +15,14 @@
 //!
 //! Output is checked against the official exporter with `just conform`, up to record order
 //! and id numbering, which is what [`compare()`] decides.
+#![cfg_attr(
+    feature = "wide-ids",
+    allow(
+        clippy::cast_possible_truncation,
+        clippy::useless_conversion,
+        reason = "ids are u64 and the target is 64-bit"
+    )
+)]
 #![allow(
     clippy::missing_errors_doc,
     clippy::redundant_pub_crate,

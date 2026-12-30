@@ -7,22 +7,23 @@ use crate::{
 };
 use olean_core::{
     internal::{Builtins, Dep, Depth, Family},
-    Binder, Const, Ctor, Env, Expr, ExprId, Inductive, Kind, LetNode, Level, LevelId, Name, NameId,
-    Rec, Reload, ANON, ZERO,
+    Binder, Const, Ctor, Env, Expr, ExprId, Inductive, Ix, Kind, LetNode, Level, LevelId, Name,
+    NameId, Rec, Reload, ANON, ZERO,
 };
+use roaring::RoaringBitmap;
 use rustc_hash::{FxHashMap, FxHashSet};
-use std::io::Write;
+use std::{io::Write, sync::Arc};
 
-const UNSEEN: u32 = u32::MAX;
+const UNSEEN: Ix = Ix::MAX;
 
 /// Where an export stopped, so that a later one on the same [`Env`], reloaded or not,
 /// continues its ids and writes only records the earlier one did not.
 #[derive(Debug)]
 pub struct Mark {
     lineage: u64,
-    names: Vec<u32>,
-    levels: Vec<u32>,
-    exprs: Vec<u32>,
+    names: Vec<Ix>,
+    levels: Vec<Ix>,
+    exprs: Vec<Ix>,
     scanned: Vec<bool>,
     visited: FxHashSet<NameId>,
     next: Counts,
@@ -52,9 +53,9 @@ impl Mark {
 pub struct Exporter<'a, S: Sink> {
     env: &'a Env,
     sink: S,
-    names: Vec<u32>,
-    levels: Vec<u32>,
-    exprs: Vec<u32>,
+    names: Vec<Ix>,
+    levels: Vec<Ix>,
+    exprs: Vec<Ix>,
     next: Counts,
     scanned: Vec<bool>,
     visited: FxHashSet<NameId>,
@@ -71,14 +72,15 @@ pub struct Exporter<'a, S: Sink> {
 /// whatever else it needs that no import provides.
 ///
 /// Per module: `whole` are the modules it sees all of, `shown` those it sees the exports
-/// of, `public` those its own interface may refer to.
+/// of, `public` those its own interface may refer to. Compressed, since a library of n
+/// modules holds up to n squared bits of these.
 #[derive(Debug, Default)]
 struct Scope {
     owner: FxHashMap<NameId, u32>,
     more: FxHashMap<NameId, Vec<u32>>,
-    whole: Vec<Vec<u64>>,
-    shown: Vec<Vec<u64>>,
-    public: Vec<Vec<u64>>,
+    whole: Vec<Arc<RoaringBitmap>>,
+    shown: Vec<RoaringBitmap>,
+    public: Vec<RoaringBitmap>,
     module: u32,
     interface: bool,
     names: Vec<NameId>,
@@ -88,13 +90,14 @@ struct Scope {
     visited: Vec<NameId>,
 }
 
-const fn has(bits: &[u64], i: usize) -> bool {
-    bits[i / 64] >> (i % 64) & 1 == 1
+fn add(bits: &mut RoaringBitmap, more: &RoaringBitmap, i: u32) {
+    *bits |= more;
+    bits.insert(i);
 }
 
-fn add(bits: &mut [u64], more: &[u64], i: usize) {
-    bits.iter_mut().zip(more).for_each(|(b, m)| *b |= m);
-    bits[i / 64] |= 1 << (i % 64);
+fn packed(mut bits: RoaringBitmap) -> RoaringBitmap {
+    bits.optimize();
+    bits
 }
 
 impl Scope {
@@ -112,35 +115,39 @@ impl Scope {
                 }
             }
         }
-        let index: FxHashMap<&str, usize> = env
-            .modules
-            .iter()
-            .enumerate()
+        let index: FxHashMap<&str, u32> = (0..)
+            .zip(&env.modules)
             .map(|(i, m)| (m.as_str(), i))
             .collect();
-        let words = env.modules.len().div_ceil(64);
-        let mut under: Vec<Vec<u64>> = Vec::new();
+        let mut under: Vec<Arc<RoaringBitmap>> = Vec::new();
         for (m, imports) in env.imports.iter().enumerate() {
             let module = restricted && env.exported[m].is_some();
-            let [mut all, mut whole, mut shown, mut public] = [(); 4].map(|()| vec![0u64; words]);
+            let [mut all, mut whole, mut shown, mut public] =
+                [(); 4].map(|()| RoaringBitmap::new());
             for i in imports {
-                let Some(&j) = index.get(i.module.as_str()).filter(|&&j| j < m) else {
+                let Some(&j32) = index.get(i.module.as_str()).filter(|&&j| (j as usize) < m) else {
                     continue;
                 };
-                add(&mut all, &under[j], j);
+                let j = j32 as usize;
+                add(&mut all, &under[j], j32);
                 if module && i.all {
-                    add(&mut whole, &s.whole[j], j);
-                    shown.iter_mut().zip(&s.shown[j]).for_each(|(b, m)| *b |= m);
+                    add(&mut whole, &s.whole[j], j32);
+                    shown |= &s.shown[j];
                 } else if module {
-                    add(&mut shown, &s.public[j], j);
+                    add(&mut shown, &s.public[j], j32);
                 }
                 if i.exported {
-                    add(&mut public, &s.public[j], j);
+                    add(&mut public, &s.public[j], j32);
                 }
             }
-            s.whole.push(if module { whole } else { all.clone() });
-            s.shown.push(shown);
-            s.public.push(public);
+            let all = Arc::new(packed(all));
+            s.whole.push(if module {
+                Arc::new(packed(whole))
+            } else {
+                Arc::clone(&all)
+            });
+            s.shown.push(packed(shown));
+            s.public.push(packed(public));
             under.push(all);
         }
         s
@@ -158,12 +165,15 @@ impl Scope {
             if o == self.module {
                 return true;
             }
-            let o = o as usize;
-            let shows = || env.exported[o].as_ref().is_none_or(|e| e.contains_key(&c));
+            let shows = || {
+                env.exported[o as usize]
+                    .as_ref()
+                    .is_none_or(|e| e.contains_key(&c))
+            };
             provided |= if self.interface {
-                has(&self.public[m], o) && shows()
+                self.public[m].contains(o) && shows()
             } else {
-                has(&self.whole[m], o) || has(&self.shown[m], o) && shows()
+                self.whole[m].contains(o) || self.shown[m].contains(o) && shows()
             };
         }
         !provided
@@ -266,8 +276,8 @@ impl<'a, S: Sink> Exporter<'a, S> {
 
     /// The modules `m` sees all of.
     pub fn inside(&self, m: usize) -> impl Iterator<Item = usize> + '_ {
-        let whole = self.scope.as_ref().map(|s| &s.whole[m]);
-        (0..self.env.modules.len()).filter(move |&o| whole.is_some_and(|w| has(w, o)))
+        let whole = self.scope.as_ref().map(|s| &*s.whole[m]);
+        whole.into_iter().flatten().map(|o| o as usize)
     }
 
     /// Whether an interface states `k` as an axiom. Every theorem is, since Lean exports
@@ -391,7 +401,7 @@ impl<'a, S: Sink> Exporter<'a, S> {
         again.into_iter().try_for_each(|c| self.constant(c))
     }
 
-    fn name(&mut self, n: NameId) -> Result<u32> {
+    fn name(&mut self, n: NameId) -> Result<Ix> {
         if self.names[n.index()] != UNSEEN {
             return Ok(self.names[n.index()]);
         }
@@ -416,11 +426,11 @@ impl<'a, S: Sink> Exporter<'a, S> {
         Ok(id)
     }
 
-    fn name_list(&mut self, ns: &[NameId]) -> Result<Vec<u32>> {
+    fn name_list(&mut self, ns: &[NameId]) -> Result<Vec<Ix>> {
         ns.iter().map(|&n| self.name(n)).collect()
     }
 
-    fn level_params(&mut self, ps: &[NameId]) -> Result<Vec<u32>> {
+    fn level_params(&mut self, ps: &[NameId]) -> Result<Vec<Ix>> {
         let list = self.name_list(ps)?;
         for &p in ps {
             let l = self
@@ -433,7 +443,7 @@ impl<'a, S: Sink> Exporter<'a, S> {
         Ok(list)
     }
 
-    fn level(&mut self, l: LevelId) -> Result<u32> {
+    fn level(&mut self, l: LevelId) -> Result<Ix> {
         if self.levels[l.index()] != UNSEEN {
             return Ok(self.levels[l.index()]);
         }
@@ -454,7 +464,7 @@ impl<'a, S: Sink> Exporter<'a, S> {
 
     /// Export `root` after its subterms. The worklist visits each term twice: first to
     /// export the names and levels it mentions and queue its subterms, then to write it.
-    fn expr(&mut self, root: ExprId) -> Result<u32> {
+    fn expr(&mut self, root: ExprId) -> Result<Ix> {
         let env = self.env;
         let mut work = vec![(root, false)];
         while let Some((e, ready)) = work.pop() {
@@ -551,8 +561,8 @@ impl<'a, S: Sink> Exporter<'a, S> {
     }
 
     /// Write a name, level or expression record and return its id.
-    fn emit(&mut self, r: &Record<'_>) -> Result<u32> {
-        let id = self.next.assign(r);
+    fn emit(&mut self, r: &Record<'_>) -> Result<Ix> {
+        let id = self.next.assign(r)?;
         self.sink.record(id, r)?;
         Ok(id.expect("emit takes only id-bearing records"))
     }

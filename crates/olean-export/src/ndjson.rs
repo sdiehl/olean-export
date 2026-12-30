@@ -7,7 +7,7 @@ use crate::{
         Sink,
     },
 };
-use olean_core::{Binder, Hints, QuotKind};
+use olean_core::{Binder, Hints, Ix, QuotKind};
 use rayon::prelude::*;
 use serde::{
     de::{self, MapAccess, Visitor},
@@ -58,7 +58,7 @@ impl<W: Write> Ndjson<W> {
         self.s(if b { "true" } else { "false" })
     }
 
-    fn list(&mut self, ids: &[u32]) -> &mut Self {
+    fn list(&mut self, ids: &[Ix]) -> &mut Self {
         self.s("[");
         for (i, &id) in ids.iter().enumerate() {
             if i > 0 {
@@ -183,7 +183,7 @@ impl<W: Write> Ndjson<W> {
             .s("}");
     }
 
-    fn all_opt(&mut self, all: Option<&Vec<u32>>) -> &mut Self {
+    fn all_opt(&mut self, all: Option<&Vec<Ix>>) -> &mut Self {
         if let Some(all) = all {
             self.s(r#""all":"#).list(all).s(",");
         }
@@ -203,7 +203,7 @@ const fn binder(b: Binder) -> &'static str {
 impl<W: Write> Sink for Ndjson<W> {
     type Output = W;
 
-    fn record(&mut self, id: Option<u32>, r: &Record<'_>) -> Result<()> {
+    fn record(&mut self, id: Option<Ix>, r: &Record<'_>) -> Result<()> {
         let Some(id) = id else {
             self.start();
             match r {
@@ -502,7 +502,7 @@ pub fn read<S: Sink>(mut input: impl BufRead, mut sink: S) -> Result<S::Output> 
         rayon::in_place_scope(|s| {
             s.spawn(|_| ahead = parse(&lines, base + BATCH));
             fed = records.iter().try_for_each(|(n, id, r)| {
-                let want = next.assign(r);
+                let want = next.assign(r)?;
                 if let (Some(id), Some(want)) = (id, want) {
                     if *id != want {
                         return Err(corrupt(format!("line {n}: id {id}, expected {want}")));
@@ -527,7 +527,7 @@ fn batch(input: &mut impl BufRead, n: usize) -> Result<Vec<String>> {
         .map_err(Into::into)
 }
 
-type Parsed = Vec<(usize, Option<u32>, Record<'static>)>;
+type Parsed = Vec<(usize, Option<Ix>, Record<'static>)>;
 
 fn parse(lines: &[String], base: usize) -> Result<Option<Parsed>> {
     if lines.is_empty() {
@@ -560,7 +560,7 @@ struct Meta<'a> {
 }
 
 /// One non-meta line: its id, if it is not a declaration, and its record.
-struct Line(Option<u32>, Record<'static>);
+struct Line(Option<Ix>, Record<'static>);
 
 impl<'de> Deserialize<'de> for Line {
     fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
@@ -724,46 +724,46 @@ impl<'de> Visitor<'de> for LineVisitor {
 
 #[derive(Deserialize)]
 struct JStr {
-    pre: u32,
+    pre: Ix,
     str: String,
 }
 
 #[derive(Deserialize)]
 struct JNum {
-    pre: u32,
+    pre: Ix,
     i: u64,
 }
 
 #[derive(Deserialize)]
 struct JConst {
-    name: u32,
-    us: Vec<u32>,
+    name: Ix,
+    us: Vec<Ix>,
 }
 
 #[derive(Deserialize)]
 struct JApp {
     #[serde(rename = "fn")]
-    fun: u32,
-    arg: u32,
+    fun: Ix,
+    arg: Ix,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct JBinding {
     binder_info: Binder,
-    name: u32,
+    name: Ix,
     #[serde(rename = "type")]
-    ty: u32,
-    body: u32,
+    ty: Ix,
+    body: Ix,
 }
 
 #[derive(Deserialize)]
 struct JLet {
-    name: u32,
+    name: Ix,
     #[serde(rename = "type")]
-    ty: u32,
-    value: u32,
-    body: u32,
+    ty: Ix,
+    value: Ix,
+    body: Ix,
     #[serde(default)]
     nondep: bool,
 }
@@ -771,15 +771,15 @@ struct JLet {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct JProj {
-    type_name: u32,
+    type_name: Ix,
     idx: u64,
     #[serde(rename = "struct")]
-    struct_: u32,
+    struct_: Ix,
 }
 
 #[derive(Deserialize)]
 struct JMdata {
-    expr: u32,
+    expr: Ix,
 }
 
 #[derive(Deserialize)]
@@ -795,20 +795,20 @@ enum JSafety {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct JDecl {
-    name: u32,
-    level_params: Vec<u32>,
+    name: Ix,
+    level_params: Vec<Ix>,
     #[serde(rename = "type")]
-    ty: u32,
+    ty: Ix,
     #[serde(default)]
     is_unsafe: bool,
-    value: Option<u32>,
+    value: Option<Ix>,
     hints: Option<Hints>,
     safety: Option<JSafety>,
-    all: Option<Vec<u32>>,
+    all: Option<Vec<Ix>>,
     kind: Option<QuotKind>,
     num_params: Option<u64>,
     num_indices: Option<u64>,
-    ctors: Option<Vec<u32>>,
+    ctors: Option<Vec<Ix>>,
     num_nested: Option<u64>,
     is_rec: Option<bool>,
     is_reflexive: Option<bool>,
@@ -817,7 +817,7 @@ struct JDecl {
     has_projections: Option<bool>,
     has_eta: Option<bool>,
     has_large_elim: Option<bool>,
-    induct: Option<u32>,
+    induct: Option<Ix>,
     cidx: Option<u64>,
     num_fields: Option<u64>,
     num_motives: Option<u64>,

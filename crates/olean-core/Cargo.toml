@@ -26,6 +26,9 @@ thiserror = "2"
 default = ["mmap"]
 # Map oleans instead of reading them into memory. Turn off where there is no mmap, such as wasm.
 mmap = ["dep:memmap2"]
+# 40-bit expression ids, for a load of more than four billion distinct terms. Costs about
+# 4 bytes more memory per term, and export ids become u64.
+wide-ids = []
 
 [lints]
 workspace = true

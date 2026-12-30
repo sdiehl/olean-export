@@ -3,7 +3,7 @@ use super::{
     reload::Live,
     table::Tables,
     term::{
-        Binder, Body, Const, Ctor, Defn, Expr, ExprId, Hints, Id, IndFlags, Inductive, Kind,
+        Binder, Body, Const, Ctor, Defn, Expr, ExprId, Hints, IndFlags, Inductive, Ix, Key, Kind,
         LetNode, Level, LevelId, Name, NameId, QuotKind, Rec, Rule, Theorem, Univs, ANON, ZERO,
     },
     Env,
@@ -138,13 +138,13 @@ struct Decoder<'a> {
     module: Module,
     /// Table id plus one for each decoded object, by slot. An object is only ever decoded as
     /// one of name, level or expression, so the kinds can share it.
-    memo: Vec<u32>,
+    memo: Vec<Ix>,
     /// Leave theorem values in the olean.
     lazy: bool,
 }
 
 /// The memo mark of an expression whose subterms are still being decoded.
-const PENDING: u32 = u32::MAX;
+const PENDING: Ix = Ix::MAX;
 
 impl<'a> Decoder<'a> {
     fn new(
@@ -211,13 +211,13 @@ impl<'a> Decoder<'a> {
     }
 
     /// The memo slot of `o`, and its id if it was already decoded.
-    fn seen<T>(&self, o: u64) -> Result<(usize, Option<Id<T>>)> {
+    fn seen<T: Key>(&self, o: u64) -> Result<(usize, Option<T>)> {
         let slot = self.img.slot(o)?;
-        Ok((slot, self.memo[slot].checked_sub(1).map(Id::new)))
+        Ok((slot, self.memo[slot].checked_sub(1).map(T::of)))
     }
 
-    fn remember<T>(&mut self, slot: usize, id: Id<T>) -> Id<T> {
-        self.memo[slot] = id.0 + 1;
+    fn remember<T: Key>(&mut self, slot: usize, id: T) -> T {
+        self.memo[slot] = id.raw() + 1;
         id
     }
 

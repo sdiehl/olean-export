@@ -1,6 +1,6 @@
 use olean_export::{
     ndjson::{self, Ndjson},
-    Env, Exporter, Record, Result, Sink,
+    Env, Exporter, Ix, Record, Result, Sink,
 };
 use std::{env, fs, path::PathBuf, process};
 
@@ -16,7 +16,7 @@ struct Tally {
 
 impl Sink for &mut Tally {
     type Output = ();
-    fn record(&mut self, _: Option<u32>, r: &Record<'_>) -> Result<()> {
+    fn record(&mut self, _: Option<Ix>, r: &Record<'_>) -> Result<()> {
         self.records += 1;
         self.decls += usize::from(matches!(r, Record::Decl(_)));
         Ok(())

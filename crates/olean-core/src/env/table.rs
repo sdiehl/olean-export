@@ -1,4 +1,4 @@
-use super::term::{Expr, ExprId, Id, Level, Name, Univs};
+use super::term::{Expr, ExprId, Id, Ix, Key, Level, Name, Univs, EXPRS};
 use hashbrown::{hash_table::Entry, HashTable};
 use parking_lot::{Mutex, MutexGuard};
 use rustc_hash::FxBuildHasher;
@@ -31,7 +31,16 @@ const fn shard_of(h: u64) -> usize {
 }
 
 fn id(n: usize) -> u32 {
-    u32::try_from(n).expect("table overflow")
+    u32::try_from(n).expect("more than 2^32 distinct terms loaded, export a cone or per module")
+}
+
+/// The id of the expression at index `n`.
+fn expr_id(n: usize) -> ExprId {
+    assert!(
+        n < EXPRS,
+        "more distinct terms loaded than expression ids, export a cone or build with wide-ids"
+    );
+    ExprId::of(Ix::try_from(n).expect("an index below EXPRS"))
 }
 
 /// A hash-consing arena split into locked shards so that every decoding thread can intern
@@ -138,7 +147,7 @@ pub(super) struct Chunk {
 /// Equal terms can differ in binder names. The copy from the earliest module in import order
 /// wins, whatever order the modules were decoded in. Interning with `exact` keeps them apart.
 pub(super) struct SharedExprs {
-    index: Vec<Mutex<HashTable<u32>>>,
+    index: Vec<Mutex<HashTable<Ix>>>,
     chunks: Slots,
     next: AtomicUsize,
 }
@@ -153,7 +162,7 @@ struct Slots(Box<[OnceLock<Box<[Slot]>>]>);
 impl Slots {
     fn new() -> Self {
         Self(
-            (0..=u32::MAX as usize / CHUNK / PAGE)
+            (0..=EXPRS / CHUNK / PAGE)
                 .map(|_| OnceLock::new())
                 .collect(),
         )
@@ -196,8 +205,8 @@ impl SharedExprs {
     }
 
     /// Run `f` on node `i` and its rank.
-    fn with<R>(&self, i: u32, f: impl FnOnce(&mut Expr, &mut u32) -> R) -> R {
-        let i = i as usize;
+    fn with<R>(&self, i: Ix, f: impl FnOnce(&mut Expr, &mut u32) -> R) -> R {
+        let i = ExprId::of(i).index();
         let mut g = self.chunk(i / CHUNK);
         let c = &mut *g;
         let r = f(&mut c.nodes[i % CHUNK], &mut c.ranks[i % CHUNK]);
@@ -248,18 +257,18 @@ impl SharedExprs {
                         (k, self.chunk(k))
                     }
                 };
-                let i = id(k * CHUNK + c.nodes.len());
+                let i = expr_id(k * CHUNK + c.nodes.len()).raw();
                 c.nodes.push(e);
                 c.ranks.push(rank);
                 v.insert(i);
                 i
             }
         };
-        Id::new(i)
+        ExprId::of(i)
     }
 
     /// The expressions, plus the index and ranks [`Env::reload`] needs to intern more.
-    pub(super) fn freeze(self) -> (Exprs, Vec<HashTable<u32>>, Vec<Vec<u32>>) {
+    pub(super) fn freeze(self) -> (Exprs, Vec<HashTable<Ix>>, Vec<Vec<u32>>) {
         let (nodes, ranks) = self
             .chunks
             .into_chunks()
@@ -269,7 +278,7 @@ impl SharedExprs {
         (Exprs(nodes), index, ranks)
     }
 
-    pub(super) fn thaw(exprs: Exprs, index: Vec<HashTable<u32>>, ranks: Vec<Vec<u32>>) -> Self {
+    pub(super) fn thaw(exprs: Exprs, index: Vec<HashTable<Ix>>, ranks: Vec<Vec<u32>>) -> Self {
         let n = exprs.0.len();
         let chunks = Slots::new();
         for (k, (nodes, ranks)) in exprs.0.into_iter().zip(ranks).enumerate() {
@@ -312,7 +321,7 @@ impl Exprs {
     #[must_use]
     pub fn id(&self, index: usize) -> Option<ExprId> {
         self.0.get(index / CHUNK)?.get(index % CHUNK)?;
-        u32::try_from(index).ok().map(Id::new)
+        Ix::try_from(index).ok().map(ExprId::of)
     }
 }
 

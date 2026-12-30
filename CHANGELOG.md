@@ -5,6 +5,10 @@
 - Match the Lean 4.39 exporter: keep `nondep` on `let`, and keep terms that differ only in binders apart.
 - `LetNode` has a fifth field, the `nondep` flag.
 - Add `Header::exact_binders`.
+- Add the `wide-ids` feature: 40-bit expression ids in the reader and 64-bit ids in exports, for more than 2^32 expressions. Record ids are the new `Ix` alias, `u32` by default.
+- An export past the id width fails instead of wrapping. `Counts::assign` returns a `Result`.
+- Per-module export keeps import sets compressed, and no longer holds four bits per pair of modules.
+- Module discovery no longer recurses, so a long import chain cannot overflow the stack.
 
 ## 0.11.0 (2026-12-21)
 

@@ -36,6 +36,8 @@ Ids are implicit and dense, in record order: names and levels from 1 (0 is anony
 
 `End` counts are fixed-width little-endian `u32`, so the last 12 bytes of a file give the table sizes.
 
+A build with the `wide-ids` feature writes ids as varint `u64`, which encode the same as `u32` below 2^32, sets the high bit of the version byte (`\x81`, `\x82`), and writes the `End` counts as `u64`, so the last 24 bytes give the table sizes. Such a build reads both forms. A default build refuses a file with the high bit set.
+
 `Info { hash: u64 le, loose_bvar_range: varint, flags: u8 }` with flags bit 0 has-level-param and bit 1 has-fvar (never set). `hash` is `xxh3_64(tag ++ parts)`, child hashes and integers as `u64` le, strings as UTF-8, binder names and info ignored. Size is the length of the hashed input. `Info` itself is 80-112 bits:
 
 | Tag | Node  | Parts             | Size (bits)       |

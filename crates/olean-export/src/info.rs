@@ -4,6 +4,7 @@ use crate::{
     error::{corrupt, Result},
     record::{Binding, Record},
 };
+use olean_core::Ix;
 use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::xxh3_64;
 
@@ -65,15 +66,15 @@ impl Tracker {
         }
     }
 
-    fn name(&self, id: u32) -> Result<u64> {
+    fn name(&self, id: Ix) -> Result<u64> {
         get(&self.names, id).copied()
     }
 
-    fn level(&self, id: u32) -> Result<(u64, bool)> {
+    fn level(&self, id: Ix) -> Result<(u64, bool)> {
         get(&self.levels, id).copied()
     }
 
-    fn expr(&self, id: u32) -> Result<Info> {
+    fn expr(&self, id: Ix) -> Result<Info> {
         get(&self.exprs, id).copied()
     }
 
@@ -238,7 +239,7 @@ impl Tracker {
     }
 }
 
-fn get<T>(table: &[T], id: u32) -> Result<&T> {
+fn get<T>(table: &[T], id: Ix) -> Result<&T> {
     table
         .get(id as usize)
         .ok_or_else(|| corrupt(format!("reference to undefined id {id}")))

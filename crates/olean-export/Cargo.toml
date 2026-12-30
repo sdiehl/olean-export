@@ -35,6 +35,7 @@ olean-core = { version = "0.11.0", path = "../olean-core", default-features = fa
 parking_lot = "0.13.0"
 postcard = { version = "1.2.0", default-features = false, features = ["use-std"] }
 rayon = "1.12.0"
+roaring = { version = "0.12.0", default-features = false }
 rustc-hash = "2"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.151", features = ["raw_value"] }
@@ -48,6 +49,9 @@ default = ["mmap"]
 # Map oleans instead of reading them into memory. Turn off where there is no mmap, such as wasm.
 mmap = ["olean-core/mmap", "dep:memmap2"]
 mimalloc = ["dep:mimalloc"]
+# Read and write exports of more than four billion expressions. See olean-core.
+wide-ids = ["olean-core/wide-ids"]
+zstd = []
 
 [[bin]]
 name = "olean-export"

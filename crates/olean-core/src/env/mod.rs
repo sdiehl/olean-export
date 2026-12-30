@@ -9,8 +9,9 @@ pub use graph::{Graph, Node, Refs, Shape};
 pub use reload::Reload;
 pub use table::{Exprs, Table};
 pub use term::{
-    Binder, Body, Const, Ctor, Defn, Expr, ExprId, Hints, Id, IndFlags, Inductive, Kind, LetNode,
-    Level, LevelId, Name, NameId, QuotKind, Rec, Rule, Theorem, Univs, UnivsId, ANON, ZERO,
+    Binder, Body, Const, Ctor, Defn, Expr, ExprId, Hints, Id, IndFlags, Inductive, Ix, Kind,
+    LetNode, Level, LevelId, Name, NameId, QuotKind, Rec, Rule, Theorem, Univs, UnivsId, ANON,
+    ZERO,
 };
 pub use walk::{Builtins, Dep, Depth, Family};
 
@@ -102,35 +103,31 @@ pub fn escape(s: &str) -> Cow<'_, str> {
 
 type Open = fn(&Path) -> Result<Image>;
 
+/// Find `roots` and their imports, in import order. The walk keeps its own stack, since a
+/// chain of imports can be deeper than the call stack.
 fn discover_all(search: &[PathBuf], roots: &[&str], open: Open) -> Result<Vec<(String, PathBuf)>> {
     let mut seen = FxHashSet::default();
     let mut found = Vec::new();
+    let mut work: Vec<(String, PathBuf, std::vec::IntoIter<Import>)> = Vec::new();
     for root in roots {
-        discover(search, root, open, &mut seen, &mut found)?;
+        let mut next = Some((*root).to_owned());
+        loop {
+            if let Some(module) = next.take().filter(|m| seen.insert(m.clone())) {
+                let path = resolve(search, &module)?;
+                let imports = open(&path)?.imports().map_err(at(&path))?;
+                work.push((module, path, imports.into_iter()));
+            }
+            let Some((_, _, imports)) = work.last_mut() else {
+                break;
+            };
+            if let Some(import) = imports.next() {
+                next = Some(import.module);
+            } else if let Some((module, path, _)) = work.pop() {
+                found.push((module, path));
+            }
+        }
     }
     Ok(found)
-}
-
-/// Find `module` and its imports, appending them to `out` in import order.
-fn discover(
-    search: &[PathBuf],
-    module: &str,
-    open: Open,
-    seen: &mut FxHashSet<String>,
-    out: &mut Vec<(String, PathBuf)>,
-) -> Result<()> {
-    if !seen.insert(module.to_owned()) {
-        return Ok(());
-    }
-    let path = resolve(search, module)?;
-    let img = open(&path)?;
-    let imports = img.imports().map_err(at(&path))?;
-    drop(img);
-    for import in &imports {
-        discover(search, &import.module, open, seen, out)?;
-    }
-    out.push((module.to_owned(), path));
-    Ok(())
 }
 
 /// The `.olean` for a dotted module name such as `Init.Prelude`, from the first directory
