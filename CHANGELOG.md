@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `compare` keeps a hash per expression instead of interning every term, about twice as fast in half the memory.
+- Compressed blean is read as a stream, not decompressed into memory. Add `blean::read_from`.
+- `--per-module` accepts `--zstd` and writes each file compressed. `join::split_each` takes the level.
+- `-j N` also sets the zstd compression threads, 4 by default.
+- Add `examples/stress.rs` and `just stress`, synthetic exports of any size run through every tool.
+
 ## 0.12.0 (2026-12-30)
 
 - Match the Lean 4.39 exporter: keep `nondep` on `let`, and keep terms that differ only in binders apart.

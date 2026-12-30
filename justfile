@@ -93,3 +93,47 @@ py:
     cargo build -q --release -p olean-ffi
     PYTHONPATH=python uv run -q --no-project --with pyarrow --with polars --with pandas \
         python -m unittest discover -s python/tests
+
+# Time and peak memory of each tool on synthetic exports of SIZES million expressions
+stress sizes="20 50 100" dir="target/stress":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cargo build --release -q -p olean-export --bin olean-export --example stress
+    bin=target/release/olean-export gen=target/release/examples/stress
+    mkdir -p {{dir}}
+    measure() {
+        local label=$1 log
+        shift
+        log=$(mktemp)
+        if [[ $(uname) == Darwin ]]; then
+            /usr/bin/time -l "$@" >/dev/null 2>"$log" || { cat "$log"; exit 1; }
+            awk -v l="$label" '/ real /{t=$1} /peak memory footprint/{m=$1/1e9}
+                END{printf "%-26s %7.1f s %6.2f GB\n", l, t, m}' "$log"
+        else
+            /usr/bin/time -v "$@" >/dev/null 2>"$log" || { cat "$log"; exit 1; }
+            awk -v l="$label" '/Elapsed/{t=$NF} /Maximum resident/{m=$NF/1e6}
+                END{printf "%-26s %9s %6.2f GB\n", l, t, m}' "$log"
+        fi
+        rm -f "$log"
+    }
+    for m in {{sizes}}; do
+        n=$((m * 1000000)) f={{dir}}/w$m
+        echo "== ${m}M expressions"
+        measure "generate" "$gen" $n 1000 50 $f.ndjson.zst
+        measure "convert to blean" "$bin" convert $f.ndjson.zst -o $f.blean
+        measure "convert to blean.zst" "$bin" convert $f.ndjson.zst -o $f.blean.zst
+        measure "keys" "$bin" keys $f.ndjson.zst
+        measure "compare ndjson.zst blean" "$bin" compare $f.ndjson.zst $f.blean
+        measure "compare blean blean.zst" "$bin" compare $f.blean $f.blean.zst
+        measure "generate 64 modules" "$gen" $n 1000 50 $f.d 64
+        measure "join" "$bin" join $f.d -o $f.joined.blean
+        measure "compare whole joined" "$bin" compare $f.ndjson.zst $f.joined.blean
+        rm -rf $f.ndjson.zst $f.blean $f.blean.zst $f.d $f.joined.blean
+    done
+    echo "== one term 50M deep"
+    f={{dir}}/deep
+    measure "generate" "$gen" 50000000 50000000 100 $f.ndjson.zst
+    measure "convert to blean" "$bin" convert $f.ndjson.zst -o $f.blean
+    measure "keys" "$bin" keys $f.ndjson.zst
+    measure "compare ndjson.zst blean" "$bin" compare $f.ndjson.zst $f.blean
+    rm -f $f.ndjson.zst $f.blean

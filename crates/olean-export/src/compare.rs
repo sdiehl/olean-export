@@ -4,6 +4,10 @@
 //! alpha-equivalent terms meet it may write either's binders. Both streams are hash-consed
 //! into one table, so equal terms get equal ids on either side and a declaration compares
 //! by `==` in time linear in its DAG, never its tree.
+//!
+//! [`compare`] only asks whether terms are equal, so it keeps a 128-bit hash of each
+//! expression in place of the term, 16 bytes each, and shares only names, levels and the
+//! terms declarations point at. [`drift`] walks terms, and keeps them.
 
 use crate::{
     error::{corrupt, Result},
@@ -14,6 +18,7 @@ use olean_core::{internal::escape, Ix};
 use parking_lot::Mutex;
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
 use std::{cell::Cell, hash::BuildHasher, mem, thread};
+use xxhash_rust::xxh3::xxh3_128;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum Key {
@@ -36,6 +41,27 @@ enum Key {
     Str(Box<str>),
     Bytes(Box<[u8]>),
     Proj(Ix, u64, Ix),
+    /// An expression known only by its hash.
+    Sum([u8; 16]),
+}
+
+/// One hash per expression of a stream, in chunks so that growing never copies.
+#[derive(Debug, Default)]
+struct Sums(Vec<Vec<u128>>);
+
+impl Sums {
+    const CHUNK: usize = 1 << 16;
+
+    fn push(&mut self, s: u128) {
+        if self.0.last().is_none_or(|c| c.len() == Self::CHUNK) {
+            self.0.push(Vec::with_capacity(Self::CHUNK));
+        }
+        self.0.last_mut().expect("just pushed").push(s);
+    }
+
+    fn get(&self, i: usize) -> Option<u128> {
+        self.0.get(i / Self::CHUNK)?.get(i % Self::CHUNK).copied()
+    }
 }
 
 const SHARDS: usize = 256;
@@ -102,6 +128,9 @@ struct Side<'c> {
     names: Vec<Ix>,
     levels: Vec<Ix>,
     exprs: Vec<Ix>,
+    /// Set to keep expression hashes in place of `exprs`.
+    sums: Option<Sums>,
+    buf: Vec<u8>,
     decls: FxHashMap<Ix, Decl>,
     dups: Vec<Ix>,
     count: usize,
@@ -110,7 +139,7 @@ struct Side<'c> {
 }
 
 impl<'c> Side<'c> {
-    fn new(canon: &'c Canon) -> Self {
+    fn new(canon: &'c Canon, hashed: bool) -> Self {
         let names = vec![canon.intern(Key::Anon)];
         let levels = vec![canon.intern(Key::Zero)];
         Self {
@@ -118,6 +147,8 @@ impl<'c> Side<'c> {
             names,
             levels,
             exprs: Vec::new(),
+            sums: hashed.then(Sums::default),
+            buf: Vec::new(),
             decls: FxHashMap::default(),
             dups: Vec::new(),
             count: 0,
@@ -145,7 +176,97 @@ impl<'c> Side<'c> {
     }
 
     fn e(&self, i: Ix) -> Ix {
-        self.id(&self.exprs, i)
+        match &self.sums {
+            Some(_) => self.canon.intern(Key::Sum(self.sum(i).to_le_bytes())),
+            None => self.id(&self.exprs, i),
+        }
+    }
+
+    fn sum(&self, i: Ix) -> u128 {
+        let s = self.sums.as_ref().and_then(|s| s.get(i as usize));
+        s.unwrap_or_else(|| {
+            self.dangling.set(self.dangling.get().or(Some(i)));
+            0
+        })
+    }
+
+    /// The hash of an expression record: its kind, then what [`Key`] holds of it, with
+    /// subterms by their hashes and names and levels by their shared ids.
+    fn hash(&mut self, r: &Record<'_>) -> u128 {
+        let mut b = mem::take(&mut self.buf);
+        b.clear();
+        let ix = |b: &mut Vec<u8>, i: Ix| b.extend(u64::from(i).to_le_bytes());
+        let ex = |b: &mut Vec<u8>, i: Ix| b.extend(self.sum(i).to_le_bytes());
+        match r {
+            Record::BVar(i) => {
+                b.push(0);
+                b.extend(i.to_le_bytes());
+            }
+            Record::Sort(l) => {
+                b.push(1);
+                ix(&mut b, self.l(*l));
+            }
+            Record::Const { name, us } => {
+                b.push(2);
+                ix(&mut b, self.n(*name));
+                for &u in us {
+                    ix(&mut b, self.l(u));
+                }
+            }
+            Record::App { fun, arg } => {
+                b.push(3);
+                ex(&mut b, *fun);
+                ex(&mut b, *arg);
+            }
+            Record::Lam(x) | Record::Pi(x) => {
+                b.push(if matches!(r, Record::Lam(_)) { 4 } else { 5 });
+                ex(&mut b, x.ty);
+                ex(&mut b, x.body);
+            }
+            Record::Let {
+                ty,
+                value,
+                body,
+                nondep,
+                ..
+            } => {
+                b.push(6);
+                for &e in [ty, value, body] {
+                    ex(&mut b, e);
+                }
+                b.push(u8::from(*nondep));
+            }
+            Record::Nat(s) => {
+                b.push(7);
+                b.extend(s.as_bytes());
+            }
+            Record::Str(s) => {
+                b.push(8);
+                b.extend(s.as_bytes());
+            }
+            Record::Bytes(s) => {
+                b.push(9);
+                b.extend(&**s);
+            }
+            Record::Proj {
+                type_name,
+                idx,
+                struct_,
+            } => {
+                b.push(10);
+                ix(&mut b, self.n(*type_name));
+                b.extend(idx.to_le_bytes());
+                ex(&mut b, *struct_);
+            }
+            Record::MData(e) => {
+                self.buf = b;
+                return self.sum(*e);
+            }
+            _ => unreachable!("not an expression"),
+        }
+        let s = xxh3_128(&b);
+        self.buf = b;
+        s
     }
 
     fn head(&self, h: &Head) -> Head {
@@ -258,6 +379,11 @@ impl Sink for &mut Side<'_> {
     type Output = ();
 
     fn record(&mut self, _: Option<Ix>, r: &Record<'_>) -> Result<()> {
+        if self.sums.is_some() && r.table() == Some(Table::Exprs) {
+            let s = self.hash(r);
+            self.sums.as_mut().expect("checked").push(s);
+            return self.check();
+        }
         let key = match r {
             Record::Meta(_) | Record::End(_) => return Ok(()),
             Record::Decl(d) => {
@@ -375,9 +501,9 @@ impl Diff {
 
 type Loaded = (FxHashMap<Ix, Decl>, usize, Vec<Ix>);
 
-fn load_both(canon: &Canon, a: &[u8], b: &[u8]) -> Result<(Loaded, Loaded)> {
+fn load_both(canon: &Canon, a: &[u8], b: &[u8], hashed: bool) -> Result<(Loaded, Loaded)> {
     let side = |bytes: &[u8]| {
-        let mut s = Side::new(canon);
+        let mut s = Side::new(canon, hashed);
         crate::zst::read(bytes, &mut s)?;
         Ok::<_, crate::Error>((s.decls, s.count, s.dups))
     };
@@ -398,7 +524,7 @@ fn sorted(canon: &Canon, ks: impl Iterator<Item = Ix>) -> Vec<String> {
 /// Compare two exports, each NDJSON or blean.
 pub fn compare(a: &[u8], b: &[u8]) -> Result<Diff> {
     let canon = Canon::new();
-    let ((da, ca, pa), (db, cb, pb)) = load_both(&canon, a, b)?;
+    let ((da, ca, pa), (db, cb, pb)) = load_both(&canon, a, b, true)?;
     let mut differ: Vec<_> = da
         .iter()
         .filter_map(|(k, x)| {
@@ -540,7 +666,7 @@ fn statement_cone(canon: &Canon, decls: &FxHashMap<Ix, Decl>, t: Ix) -> Vec<Ix> 
 /// `targets` whether its statement was kept exactly.
 pub fn drift(a: &[u8], b: &[u8], targets: &[String]) -> Result<Drift> {
     let canon = Canon::new();
-    let ((da, ca, _), (db, cb, _)) = load_both(&canon, a, b)?;
+    let ((da, ca, _), (db, cb, _)) = load_both(&canon, a, b, false)?;
     let mut d = Drift {
         decls: (ca, cb),
         ..Drift::default()

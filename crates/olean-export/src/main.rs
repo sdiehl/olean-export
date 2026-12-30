@@ -57,7 +57,7 @@ struct Cli {
     /// Search DIR before `LEAN_PATH` (repeatable)
     #[arg(short = 'L', long = "search", value_name = "DIR", global = true)]
     search: Vec<PathBuf>,
-    /// Decode modules on N threads [default: all cores]
+    /// Decode modules on N threads [default: all cores], and compress on N [default: 4]
     #[arg(short, long, value_name = "N", global = true)]
     jobs: Option<usize>,
     /// Output format
@@ -80,7 +80,8 @@ struct Cli {
     /// Show peak resident memory in the progress bars and summary
     #[arg(long)]
     rss: bool,
-    /// Compress output with zstd, at LEVEL if given. Implied by an output FILE ending in `.zst`
+    /// Compress output with zstd, at LEVEL if given. Implied by an output FILE ending in
+    /// `.zst`. With `--per-module`, each file is compressed and named `.zst`
     #[arg(
         long,
         global = true,
@@ -290,7 +291,7 @@ fn main() -> ExitCode {
     let result = match &cli.command {
         Some(Command::Inspect { target, consts }) => inspect(&cli, target, *consts),
         Some(Command::Extensions { target }) => extensions(&cli, target),
-        Some(Command::Convert { input, output }) => convert(input, output.as_ref(), cli.zstd),
+        Some(Command::Convert { input, output }) => convert(input, output.as_ref(), cli.pack()),
         Some(Command::Compare {
             a,
             b,
@@ -344,7 +345,13 @@ fn main() -> ExitCode {
             module,
             output,
             format,
-        }) => join(files, module.as_deref(), output.as_ref(), *format, cli.zstd),
+        }) => join(
+            files,
+            module.as_deref(),
+            output.as_ref(),
+            *format,
+            cli.pack(),
+        ),
         Some(Command::Keys { input }) => keys(input),
         Some(Command::Accepted { file }) => accepted(file),
         Some(Command::Statement {
@@ -526,9 +533,6 @@ fn inspect(cli: &Cli, target: &str, list: bool) -> Res {
 }
 
 fn per_module(cli: &Cli, env: &Env, dir: &Path, start: Instant) -> Res {
-    if cli.zstd.is_some() {
-        return Err("--per-module writes plain files, compress them afterwards".into());
-    }
     let written = env
         .exported
         .iter()
@@ -539,7 +543,7 @@ fn per_module(cli: &Cli, env: &Env, dir: &Path, start: Instant) -> Res {
         "{spinner:.cyan} writing [{elapsed}] [{bar:30.cyan/blue}] {human_pos}/{human_len} files",
     );
     let blean = cli.format == Format::Blean;
-    let files = split_each(env, dir, blean, cli.interfaces, &|| pb.inc(1))?;
+    let files = split_each(env, dir, blean, cli.interfaces, cli.zstd, &|| pb.inc(1))?;
     pb.finish_and_clear();
     if !cli.quiet {
         eprintln!(
@@ -597,7 +601,7 @@ fn run(cli: &Cli) -> Res {
             .collect::<Result<Vec<_>, _>>()?
     };
 
-    let sink: Box<dyn Write> = sink(cli.output.as_ref(), cli.zstd)?;
+    let sink: Box<dyn Write> = sink(cli.output.as_ref(), cli.pack())?;
     let bytes = Rc::new(Cell::new(0));
     let out = BufWriter::with_capacity(
         1 << 20,
@@ -662,6 +666,24 @@ fn export<S: Sink>(
     Ok(counts)
 }
 
+/// How output is compressed: the zstd level asked for, if any, and the worker threads.
+#[derive(Clone, Copy, Default)]
+struct Pack {
+    level: Option<i32>,
+    threads: u32,
+}
+
+impl Cli {
+    fn pack(&self) -> Pack {
+        Pack {
+            level: self.zstd,
+            threads: self
+                .jobs
+                .map_or(4, |j| u32::try_from(j).unwrap_or(u32::MAX)),
+        }
+    }
+}
+
 fn jobs(cli: &Cli) -> usize {
     cli.jobs
         .unwrap_or_else(|| thread::available_parallelism().map_or(1, usize::from))
@@ -686,7 +708,7 @@ fn statement(
                 .ok_or_else(|| format!("unknown constant {n}"))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let mut out = BufWriter::with_capacity(1 << 20, sink(output, cli.zstd)?);
+    let mut out = BufWriter::with_capacity(1 << 20, sink(output, cli.pack())?);
     match format {
         Shape::Text => statement::report(&env, &search, &targets, trust, max, &mut out)?,
         // exactly what the text report lists, which already includes everything it rests on
@@ -837,7 +859,7 @@ fn audit(
         })
         .collect::<Result<Vec<_>, _>>()?;
     deep(|| {
-        let mut out = out(output, cli.zstd)?;
+        let mut out = out(output, cli.pack())?;
         f(&env, &targets, &mut out)?;
         Ok(out.flush()?)
     })
@@ -860,7 +882,7 @@ fn graph(
                 .ok_or_else(|| format!("unknown constant {n}"))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let mut out = out(output, cli.zstd)?;
+    let mut out = out(output, cli.pack())?;
     f(&mut g, &targets, &mut out)?;
     Ok(out.flush()?)
 }
@@ -890,7 +912,7 @@ fn digest(cli: &Cli, modules: &[String], consts: &[String]) -> Res {
     })
 }
 
-fn convert(input: &PathBuf, output: Option<&PathBuf>, zstd: Option<i32>) -> Res {
+fn convert(input: &PathBuf, output: Option<&PathBuf>, zstd: Pack) -> Res {
     let map = mmap(input)?;
     let out = out(output, zstd)?;
     if zst::is_blean(&map)? {
@@ -902,23 +924,27 @@ fn convert(input: &PathBuf, output: Option<&PathBuf>, zstd: Option<i32>) -> Res 
 }
 
 /// FILE or stdout, zstd compressed at `level`, or at level 3 when FILE ends in `.zst`.
-fn sink(output: Option<&PathBuf>, level: Option<i32>) -> io::Result<Box<dyn Write + Send>> {
+fn sink(output: Option<&PathBuf>, pack: Pack) -> io::Result<Box<dyn Write + Send>> {
     let raw: Box<dyn Write + Send> = match output {
         Some(path) => Box::new(File::create(path)?),
         None => Box::new(io::stdout()),
     };
     let named = output.is_some_and(|p| p.extension().is_some_and(|x| x == "zst"));
-    match level.or_else(|| named.then_some(3)) {
-        Some(level) => compressed(raw, level),
+    match pack.level.or_else(|| named.then_some(3)) {
+        Some(level) => compressed(raw, level, pack.threads),
         None => Ok(raw),
     }
 }
 
 /// The frame ends when the writer drops, where a failure can only end the process.
 #[cfg(feature = "zstd")]
-fn compressed(raw: Box<dyn Write + Send>, level: i32) -> io::Result<Box<dyn Write + Send>> {
+fn compressed(
+    raw: Box<dyn Write + Send>,
+    level: i32,
+    threads: u32,
+) -> io::Result<Box<dyn Write + Send>> {
     let mut enc = zstd::Encoder::new(raw, level)?;
-    enc.multithread(4)?;
+    enc.multithread(threads)?;
     Ok(Box::new(enc.on_finish(
         |end| match end.and_then(|mut w| w.flush()) {
             Err(e) if e.kind() != io::ErrorKind::BrokenPipe => {
@@ -931,13 +957,13 @@ fn compressed(raw: Box<dyn Write + Send>, level: i32) -> io::Result<Box<dyn Writ
 }
 
 #[cfg(not(feature = "zstd"))]
-fn compressed(_: Box<dyn Write + Send>, _: i32) -> io::Result<Box<dyn Write + Send>> {
+fn compressed(_: Box<dyn Write + Send>, _: i32, _: u32) -> io::Result<Box<dyn Write + Send>> {
     Err(io::Error::other(
         "this build cannot write zstd, enable the zstd feature",
     ))
 }
 
-fn out(output: Option<&PathBuf>, zstd: Option<i32>) -> io::Result<BufWriter<Box<dyn Write>>> {
+fn out(output: Option<&PathBuf>, zstd: Pack) -> io::Result<BufWriter<Box<dyn Write>>> {
     Ok(BufWriter::with_capacity(1 << 20, sink(output, zstd)?))
 }
 
@@ -982,7 +1008,7 @@ fn join(
     module: Option<&str>,
     output: Option<&PathBuf>,
     format: Format,
-    zstd: Option<i32>,
+    zstd: Pack,
 ) -> Res {
     let mut maps = Vec::new();
     for f in files {
@@ -1027,7 +1053,7 @@ fn keys(input: &PathBuf) -> Res {
             .map_err(|_| "key thread panicked")?
             .map_err(Box::<dyn Error + Send + Sync>::from)
     })?;
-    let mut out = out(None, None)?;
+    let mut out = out(None, Pack::default())?;
     for d in k.into_keys() {
         let key = d.key.map_or_else(|| "-".repeat(64), |k| hex(&k));
         writeln!(out, "{key} {} {}", d.offset, d.name)?;

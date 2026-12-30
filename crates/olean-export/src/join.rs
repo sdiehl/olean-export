@@ -5,8 +5,7 @@ use crate::{
     error::{corrupt, json, Result},
     ndjson::Ndjson,
     record::{too_many, Counts, Record, Sink, Table},
-    zst::{self, Plain},
-    Exporter,
+    zst, Exporter,
 };
 use olean_core::{Env, Ix};
 use rayon::prelude::*;
@@ -14,8 +13,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use serde_json::Value;
 use std::{
     cell::{Cell, OnceCell},
-    fs::File,
-    io::{self, BufRead, BufWriter, Write},
+    io::{self, BufRead, Read, Write},
     path::{Path, PathBuf},
 };
 use xxhash_rust::xxh3::xxh3_128;
@@ -23,14 +21,21 @@ use xxhash_rust::xxh3::xxh3_128;
 /// The `meta` object of an NDJSON or blean export, read from its first record.
 pub fn meta(bytes: &[u8]) -> Result<Value> {
     if zst::sniff(bytes) {
-        return match zst::plain(bytes)? {
-            Plain::Blean(b) => meta(&b),
-            Plain::Ndjson(mut r) => {
-                let mut line = Vec::new();
-                r.read_until(b'\n', &mut line)?;
-                meta(&line)
+        let (blean, mut r) = zst::plain(bytes)?;
+        let mut head = Vec::new();
+        if !blean {
+            r.read_until(b'\n', &mut head)?;
+            return meta(&head);
+        }
+        // the meta is the first record, so read until it decodes
+        let mut size = 1 << 16;
+        loop {
+            let more = r.by_ref().take(size).read_to_end(&mut head)?;
+            match meta(&head) {
+                Err(_) if more > 0 => size *= 2,
+                m => return m,
             }
-        };
+        }
     }
     let json = if blean::sniff(bytes) {
         match blean::entries(bytes)?.next() {
@@ -91,10 +96,7 @@ fn module(meta: &Value) -> Result<Module> {
 pub fn hash(bytes: &[u8]) -> String {
     let plain = || {
         let mut h = blake3::Hasher::new();
-        match zst::plain(bytes).ok()? {
-            Plain::Blean(b) => drop(h.update(&b)),
-            Plain::Ndjson(mut r) => drop(io::copy(&mut r, &mut h).ok()?),
-        }
+        io::copy(&mut zst::plain(bytes).ok()?.1, &mut h).ok()?;
         Some(h.finalize())
     };
     let h = zst::sniff(bytes).then(plain).flatten();
@@ -433,7 +435,7 @@ impl<W: Write> Write for Hashing<W> {
     }
 }
 
-type Out = Hashing<BufWriter<File>>;
+type Out = Hashing<zst::Packed>;
 
 /// Export every module of `env` to its own file in `dir`, named after the module.
 ///
@@ -441,27 +443,39 @@ type Out = Hashing<BufWriter<File>>;
 /// refers to its imports' constants by name, so joining the files gives a whole export,
 /// up to numbering and order, plus the internal constants nothing needs. Returns the files in module order.
 pub fn split(env: &Env, dir: &Path, blean: bool) -> Result<Vec<PathBuf>> {
-    split_each(env, dir, blean, false, &|| {})
+    split_each(env, dir, blean, false, None, &|| {})
 }
 
 /// Like [`split`], with each module written against what the module system shows it and
 /// its interface in `dir/public`.
 pub fn split_interfaces(env: &Env, dir: &Path, blean: bool) -> Result<Vec<PathBuf>> {
-    split_each(env, dir, blean, true, &|| {})
+    split_each(env, dir, blean, true, None, &|| {})
 }
 
-/// [`split`] or [`split_interfaces`], calling `each` after every file written.
+/// [`split`] or [`split_interfaces`], calling `each` after every file written. With
+/// `zstd`, each file is compressed at that level and named `.zst`; import hashes are of
+/// the plain bytes either way.
 pub fn split_each(
     env: &Env,
     dir: &Path,
     blean: bool,
     interfaces: bool,
+    zstd: Option<i32>,
     each: &dyn Fn(),
 ) -> Result<Vec<PathBuf>> {
+    let ext = |e: &str| zstd.map_or_else(|| e.to_owned(), |_| format!("{e}.zst"));
     if blean {
-        split_with(env, dir, "blean", interfaces, Blean::new, each)
+        split_with(env, dir, &ext("blean"), interfaces, zstd, Blean::new, each)
     } else {
-        split_with(env, dir, "ndjson", interfaces, Ndjson::new, each)
+        split_with(
+            env,
+            dir,
+            &ext("ndjson"),
+            interfaces,
+            zstd,
+            Ndjson::new,
+            each,
+        )
     }
 }
 
@@ -470,6 +484,7 @@ fn split_with<S: Sink<Output = Out>>(
     dir: &Path,
     ext: &str,
     interfaces: bool,
+    zstd: Option<i32>,
     sink: impl Fn(Out) -> S,
     each: &dyn Fn(),
 ) -> Result<Vec<PathBuf>> {
@@ -489,7 +504,7 @@ fn split_with<S: Sink<Output = Out>>(
         .collect();
     let open = |p: &Path| -> Result<S> {
         Ok(sink(Hashing {
-            inner: BufWriter::with_capacity(1 << 20, File::create(p)?),
+            inner: zst::Packed::create(p, zstd)?,
             hash: blake3::Hasher::new(),
         }))
     };
@@ -548,16 +563,16 @@ fn split_with<S: Sink<Output = Out>>(
         let Some((_, _, next)) = files.get(k + 1) else {
             break;
         };
-        let mut out = ex.split(open(next)?)?;
-        out.flush()?;
+        let out = ex.split(open(next)?)?;
         let h = out.hash.finalize().to_hex().to_string();
+        out.inner.finish()?;
         if *interface {
             shown[m] = Some(h);
         } else {
             whole.push(h);
         }
     }
-    ex.finish()?.flush()?;
+    ex.finish()?.inner.finish()?;
     Ok(paths)
 }
 

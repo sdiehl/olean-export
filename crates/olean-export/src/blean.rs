@@ -8,6 +8,8 @@
 //! follows each inductive record with one byte per type: 0 for no flags, else `0x20` or'd
 //! with [`IndFlags::bits`]. Otherwise the two versions agree.
 //!
+//! [`read`] takes a whole file, [`read_from`] a stream, holding only a window of it.
+//!
 //! A `wide-ids` build sets [`WIDE`] in the version byte and ends the file with 64-bit
 //! counts. It reads both forms; a default build reads only the narrow one.
 
@@ -17,7 +19,10 @@ use crate::{
     record::{Counts, Decl, IndFlags, IndType, Record, Sink, Table},
 };
 use olean_core::Ix;
-use std::{io::Write, mem};
+use std::{
+    io::{Read, Write},
+    mem,
+};
 
 /// File signature; the final byte is the format version.
 pub const MAGIC: [u8; 8] = *b"BLEAN\0\0\x01";
@@ -261,4 +266,48 @@ pub fn read<S: Sink>(bytes: &[u8], mut sink: S) -> Result<S::Output> {
         sink.record(next.assign(&r)?, &r)?;
     }
     sink.finish()
+}
+
+/// How much of a stream [`read_from`] holds at least, short of its end.
+const WINDOW: usize = 1 << 20;
+
+/// Replay a blean stream into `sink`, holding a window of it rather than the whole.
+pub fn read_from<S: Sink>(mut input: impl Read, mut sink: S) -> Result<S::Output> {
+    let (mut buf, mut at, mut eof) = (Vec::new(), 0, false);
+    // drop what was read and hold at least `want` bytes, or all that is left
+    let mut fill = |buf: &mut Vec<u8>, at: &mut usize, eof: &mut bool, want: usize| {
+        buf.drain(..mem::take(at));
+        while !*eof && buf.len() < want {
+            *eof = input.by_ref().take(WINDOW as u64).read_to_end(buf)? == 0;
+        }
+        Ok::<_, std::io::Error>(())
+    };
+    fill(&mut buf, &mut at, &mut eof, WINDOW)?;
+    let (v2, wide, rest) = open(&buf)?;
+    at = buf.len() - rest.len();
+    let (mut next, mut ids, mut want) = (Counts::default(), Counts::default(), WINDOW);
+    loop {
+        if !eof && buf.len() - at < want {
+            fill(&mut buf, &mut at, &mut eof, want)?;
+        }
+        let mut e = Entries {
+            rest: &buf[at..],
+            next,
+            done: false,
+            v2,
+            wide,
+        };
+        match e.step() {
+            Ok((r, _)) => {
+                sink.record(ids.assign(&r)?, &r)?;
+                if e.done {
+                    return sink.finish();
+                }
+                (next, at, want) = (e.next, buf.len() - e.rest.len(), WINDOW);
+            }
+            // a record longer than the window: hold more and read it again
+            Err(_) if !eof => want = (buf.len() - at) * 2,
+            Err(e) => return Err(e),
+        }
+    }
 }

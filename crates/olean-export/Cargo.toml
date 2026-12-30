@@ -68,6 +68,11 @@ path = "examples/objects.rs"
 name = "demo"
 path = "examples/demo.rs"
 
+[[example]]
+name = "stress"
+path = "examples/stress.rs"
+required-features = ["zstd"]
+
 [lints]
 workspace = true
 

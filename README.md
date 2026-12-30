@@ -136,7 +136,7 @@ lake env olean-export deps RH -c riemannHypothesis --modules
 
 ## Incremental
 
-`--per-module DIR` writes one export per module, pinned to its imports by hash, and `join` merges them back into one. `keys` prints a closure key per declaration, and `accepted` lists a store of keys checkers have already accepted.
+`--per-module DIR` writes one export per module, pinned to its imports by hash, and `join` merges them back into one. Add `--zstd` to write each file compressed. `keys` prints a closure key per declaration, and `accepted` lists a store of keys checkers have already accepted.
 
 ```bash
 lake env olean-export Mathlib --per-module out/
@@ -223,12 +223,14 @@ The [Python package](docs/PYTHON.md#performance) loads the same Mathlib into dec
 
 ## Scaling
 
-Exports compress well, and zstd is built in. An output file ending in `.zst` is written compressed, and `--zstd[=LEVEL]` compresses any output, stdout included. `convert`, `compare`, `keys` and `join` read `.zst` exports directly. Compressed NDJSON is streamed and never unpacked to disk or held whole in memory, while compressed blean is decompressed into memory.
+Exports compress well, and zstd is built in. An output file ending in `.zst` is written compressed, and `--zstd[=LEVEL]` compresses any output, stdout included. `convert`, `compare`, `keys` and `join` read `.zst` exports directly. Compressed exports of either format are read as a stream, never unpacked to disk or held whole in memory. With `--per-module`, `--zstd` compresses each file, and `-j N` also sets the compression threads (4 by default).
 
 ```bash
 olean-export Mathlib -o mathlib.ndjson.zst
 olean-export compare mathlib.ndjson.zst other.ndjson.zst
 ```
+
+`just stress` writes synthetic exports of 20, 50 and 100 million expressions and runs `convert`, `keys`, `compare` and `join` over them, reporting time and peak memory. At 100 million, `compare` takes 11s and 2.3 GB, and `join` of 64 modules 19s and 0.06 GB.
 
 The size limits are below. `--features wide-ids` is a speculative feature for the world we are heading into, of proofs with more than 2^32 (about 4.3 billion) expressions, and is only needed past that count (see [docs/BLEAN.md](docs/BLEAN.md)).
 

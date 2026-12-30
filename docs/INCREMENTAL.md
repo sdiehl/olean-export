@@ -63,7 +63,7 @@ A unit's members are numbered types, then constructors, then recursors, in expor
 
 ## Per-module exports
 
-`--per-module DIR` writes `DIR/<Module>.ndjson` (or `.blean`) for every module in the closure. Each file is a full export on its own numbering, whose `meta` has a `module` object:
+`--per-module DIR` writes `DIR/<Module>.ndjson` (or `.blean`) for every module in the closure, with `.zst` appended under `--zstd`. Import hashes are of the uncompressed bytes, so they do not depend on compression. Each file is a full export on its own numbering, whose `meta` has a `module` object:
 
 ```json
 {
