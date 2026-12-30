@@ -536,7 +536,7 @@ checksum = "bd8e500409e6cd603b03e477c26a6caecdc27ac58979a53e881c75eafc079f44"
 
 [[package]]
 name = "olean-core"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "dashu-int",
  "hashbrown",
@@ -550,7 +550,7 @@ dependencies = [
 
 [[package]]
 name = "olean-export"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "blake3",
  "clap",
@@ -577,7 +577,7 @@ dependencies = [
 
 [[package]]
 name = "olean-ffi"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "olean-core",
  "rayon",

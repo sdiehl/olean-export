@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 (2026-12-30)
 
 - Match the Lean 4.39 exporter: keep `nondep` on `let`, and keep terms that differ only in binders apart.
 - `LetNode` has a fifth field, the `nondep` flag.
