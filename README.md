@@ -26,20 +26,6 @@ cargo install olean-export
 
 Add `--features mimalloc` to build with the mimalloc allocator.
 
-Exports compress well, and zstd is built in. An output file ending in `.zst` is written compressed, and `--zstd[=LEVEL]` compresses any output, stdout included. `convert`, `compare`, `keys` and `join` read `.zst` exports directly. Compressed NDJSON is streamed and never unpacked to disk or held whole in memory, while compressed blean is decompressed into memory.
-
-```bash
-olean-export Mathlib -o mathlib.ndjson.zst
-olean-export compare mathlib.ndjson.zst other.ndjson.zst
-```
-
-The size limits are below. `--features wide-ids` is a speculative feature for the world we are heading into, of proofs with more than 2^32 (about 4.3 billion) expressions, and is only needed past that count (see [docs/BLEAN.md](docs/BLEAN.md)).
-
-| Build      | Expressions per export | Distinct expressions loaded | Names, levels | Peak memory per expression |
-| ---------- | ---------------------- | --------------------------- | ------------- | -------------------------- |
-| default    | 2^32                   | 2^32 - 2                    | 2^32 each     | about 60 bytes             |
-| `wide-ids` | 2^64                   | 2^40 - 1                    | 2^32 each     | about 76 bytes             |
-
 Releases also ship prebuilt binaries for Linux (x86_64, arm64, static musl) and macOS (arm64, x86_64), built with mimalloc. `cargo binstall olean-export` fetches the one for your platform.
 
 ## Example
@@ -234,6 +220,22 @@ Peak memory:
 Mathlib is on Lean 4.35.0 (712,205 declarations, identical under `compare`), and the theorem is `Fin.insertNth_apply_succAbove`.
 
 The [Python package](docs/PYTHON.md#performance) loads the same Mathlib into declaration and dependency tables (793,000 and 21 million rows) in 15s, with a 4 GB peak.
+
+## Scaling
+
+Exports compress well, and zstd is built in. An output file ending in `.zst` is written compressed, and `--zstd[=LEVEL]` compresses any output, stdout included. `convert`, `compare`, `keys` and `join` read `.zst` exports directly. Compressed NDJSON is streamed and never unpacked to disk or held whole in memory, while compressed blean is decompressed into memory.
+
+```bash
+olean-export Mathlib -o mathlib.ndjson.zst
+olean-export compare mathlib.ndjson.zst other.ndjson.zst
+```
+
+The size limits are below. `--features wide-ids` is a speculative feature for the world we are heading into, of proofs with more than 2^32 (about 4.3 billion) expressions, and is only needed past that count (see [docs/BLEAN.md](docs/BLEAN.md)).
+
+| Build      | Expressions per export | Distinct expressions loaded | Names, levels | Peak memory per expression |
+| ---------- | ---------------------- | --------------------------- | ------------- | -------------------------- |
+| default    | 2^32                   | 2^32 - 2                    | 2^32 each     | about 60 bytes             |
+| `wide-ids` | 2^64                   | 2^40 - 1                    | 2^32 each     | about 76 bytes             |
 
 ## License
 
