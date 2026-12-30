@@ -33,7 +33,12 @@ olean-export Mathlib -o mathlib.ndjson.zst
 olean-export compare mathlib.ndjson.zst other.ndjson.zst
 ```
 
-An export holds up to 2^32 names, levels and expressions each. Add `--features wide-ids` for one past that many expressions: ids become 64-bit, up to 2^40 distinct expressions load at once, and blean files are marked as wide (see [docs/BLEAN.md](docs/BLEAN.md)). NDJSON output is the same either way.
+Size limits, with `--features wide-ids` for more than 2^32 expressions (see [docs/BLEAN.md](docs/BLEAN.md)):
+
+| Build      | Expressions per export | Distinct expressions loaded | Names, levels | Peak memory per expression |
+| ---------- | ---------------------- | --------------------------- | ------------- | -------------------------- |
+| default    | 2^32                   | 2^32 - 2                    | 2^32 each     | about 60 bytes             |
+| `wide-ids` | 2^64                   | 2^40 - 1                    | 2^32 each     | about 76 bytes             |
 
 Releases also ship prebuilt binaries for Linux (x86_64, arm64, static musl) and macOS (arm64, x86_64), built with mimalloc. `cargo binstall olean-export` fetches the one for your platform.
 
